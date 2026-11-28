@@ -267,7 +267,6 @@
     "pinConfirm": "Ulangi kata sandi",
     "pinTitle": "Buat kata sandi",
     "pinHint": "Dengan nomor HP dan kata sandi ini Anda bisa masuk lagi di HP lain atau setelah memasang ulang aplikasi.",
-    "pinPrivacy": "Kata sandi tidak dikirim ke server. Kunci akun Anda dikunci dengan kata sandi di HP ini, dan server hanya menyimpan salinan yang terkunci.",
     "pinInvalid": "Kata sandi minimal 8 karakter",
     "pinRequired": "Masukkan kata sandi",
     "pinMismatch": "Kata sandi tidak sama",

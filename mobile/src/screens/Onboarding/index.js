@@ -59,8 +59,6 @@ const OnboardingScreen = () => {
             <Text style={labelStyles.errorLabel}>{o.errors.login}</Text>
           </>
         ) : null}
-        <Gap height={Metrics.spacing.md} />
-        <Text style={labelStyles.tinyGray15Label400}>{t('auth.pinPrivacy')}</Text>
       </ScreenTemplate>
     );
   }
@@ -192,7 +190,6 @@ const OnboardingScreen = () => {
           error={errors.pinConfirm}
           {...passwordInputProps}
         />
-        <Text style={labelStyles.tinyGray15Label400}>{t('auth.pinPrivacy')}</Text>
       </View>
     </ScreenTemplate>
   );

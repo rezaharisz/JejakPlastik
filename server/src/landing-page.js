@@ -52,9 +52,6 @@ const STRINGS = {
     chainText:
       'Program Anchor (Rust) menyimpan Peserta dan Lot: jenis plastik, berat, kelurahan asal, pemegang saat ini, serta Lot induk setelah digabung atau dipecah.',
     programLabel: 'Alamat program (devnet)',
-    limitsTitle: 'Batasannya, terus terang',
-    limits:
-      'Blockchain membuktikan siapa menandatangani apa dan bahwa kode hanya dipakai sekali. Blockchain tidak membuktikan plastiknya ada atau timbangannya jujur; karena itu penerima menimbang ulang di setiap serah terima. Ini purwarupa hackathon di devnet.',
     source: 'Kode sumber',
     footer: 'Dibuat untuk Semarang.',
   },
@@ -101,9 +98,6 @@ const STRINGS = {
     chainText:
       'An Anchor (Rust) program stores Participants and Lots: plastic type, weight, kelurahan of origin, current holder, and parent Lots after a merge or split.',
     programLabel: 'Program address (devnet)',
-    limitsTitle: 'Honest limits',
-    limits:
-      'The blockchain proves who signed what and that each code was used once. It does not prove the plastic exists or that a scale is honest; that is why the receiver re-weighs at every handover. This is a hackathon prototype on devnet.',
     source: 'Source code',
     footer: 'Made for Semarang.',
   },
@@ -222,7 +216,6 @@ export const renderLandingPage = ({ stats = [], lang = 'id' }) => {
   .track .more { display:inline-block; margin-top:12px; font-size:14px; }
   .chain code { font-family:ui-monospace, monospace; font-size:13px; word-break:break-all; background:var(--primary-soft); color:var(--primary); padding:2px 6px; border-radius:6px; }
   .chain p { color:var(--muted); margin:0 0 10px; max-width:70ch; }
-  .limits { color:var(--muted); font-size:14px; max-width:75ch; }
   footer { border-top:1px solid var(--border); padding:20px 0 32px; color:var(--muted); font-size:14px; display:flex; flex-wrap:wrap; gap:8px 18px; }
   footer .grow { flex:1; }
   @media (max-width: 820px) {
@@ -253,7 +246,7 @@ export const renderLandingPage = ({ stats = [], lang = 'id' }) => {
       <div class="ctas">
         ${
           apk
-            ? `<a class="btn primary" href="${esc(apk)}" download>⬇ ${esc(s.download)}</a>`
+            ? `<a class="btn primary" href="${esc(apk)}" ${/^https?:/.test(apk) ? 'target="_blank" rel="noopener"' : 'download'}>⬇ ${esc(s.download)}</a>`
             : `<span class="btn primary disabled" aria-disabled="true">${esc(s.downloadSoon)}</span>`
         }
         <a class="btn ghost" href="#track">${esc(s.trackCta)}</a>
@@ -326,8 +319,6 @@ ${
   <h2>${esc(s.chainTitle)}</h2>
   <p>${esc(s.chainText)}</p>
   <p>${esc(s.programLabel)}: <a href="${explorer}" target="_blank" rel="noopener"><code>${PROGRAM_ID.toBase58()}</code> ↗</a></p>
-  <h2 style="margin-top:28px">${esc(s.limitsTitle)}</h2>
-  <p class="limits">${esc(s.limits)}</p>
 </div></section>
 
 <div class="wrap">

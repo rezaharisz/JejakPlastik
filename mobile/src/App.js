@@ -18,7 +18,18 @@ import RootNavigator from './navigators/RootNavigator';
 import variable from './styles/variable';
 
 // @gorhom/bottom-sheet passes hook dependency arrays that Reanimated 4 ignores on native; harmless.
-LogBox.ignoreLogs(['[Reanimated] Dependencies should only be used on the web']);
+// Reanimated only warns in debug builds (release never shows it). LogBox hides the in-app warning;
+// the console filter keeps it out of the Metro terminal too. Every other warning still shows.
+const IGNORED_WARNINGS = ['[Reanimated] Dependencies should only be used on the web'];
+LogBox.ignoreLogs(IGNORED_WARNINGS);
+if (__DEV__) {
+  const warn = console.warn;
+  console.warn = (...args) => {
+    const first = typeof args[0] === 'string' ? args[0] : '';
+    if (IGNORED_WARNINGS.some(text => first.includes(text))) return;
+    warn(...args);
+  };
+}
 
 // Keep the native splash (logo on green) up until fonts and language are loaded.
 NativeSplash.preventAutoHideAsync().catch(() => {});

@@ -15,7 +15,7 @@ Residents and operators never hold SOL or see a wallet: the server pays every fe
 | --- | --- |
 | Live demo | https://jejakplastik-production.up.railway.app (landing page; public trace page at [`/t`](https://jejakplastik-production.up.railway.app/t)) |
 | Demo video | _TODO: video link_ (under 3 minutes) |
-| Android APK | _TODO: release link_ |
+| Android APK | [Download from Google Drive](https://drive.google.com/file/d/1Vii4eluFKYsi0jpGRbBxNR-SM3i26d01/view?usp=sharing) (sideload; allow installing unknown apps) |
 | Network | Solana **devnet** |
 
 ## Devnet deployment
@@ -164,6 +164,9 @@ npm run android                 # builds, installs and opens on the emulator / c
   `EXPO_PUBLIC_API_URL=http://192.168.1.37:8787` (find it with `ipconfig` / `ip addr`).
 - `npm run android:setup:prod` builds "JejakPlastik" (`com.rezadev.jejakplastik`) instead.
 - `npm start` runs Metro only, when the app is already installed and only JS changed.
+- `npm run android:release` builds a release APK (JS bundled in, no Metro) for the flavor set up
+  last, into `mobile/dist/`. It is signed with the debug key: fine for demo phones, not for the Play
+  Store. For the hosted server: `npm run android:setup:prod`, then `npm run android:release`.
 - `npm run clean:android` removes `android/` to start over. `android/` and `.native-config.json`
   are generated; change `app.config.js` and rerun the setup command.
 - Run Metro from a normal terminal. With `CI=1` Metro does not watch files.

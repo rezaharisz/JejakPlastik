@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert } from 'react-native';
+import { Alert, BackHandler } from 'react-native';
 import { useDispatch } from 'react-redux';
 import { useTranslation } from 'react-i18next';
 import api from '../../api';
@@ -158,6 +158,18 @@ export const useOnboardingScreen = () => {
     setErrors({});
     setStep(next);
   };
+
+  // The steps live in one screen, so Android's Back would leave the app. From "create account" or
+  // "sign in" it goes back to choosing a role instead; on the role step it leaves as usual.
+  // (An open location sheet registers its own Back handler later, so it still closes first.)
+  useEffect(() => {
+    if (step === 'role') return undefined;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      goTo('role');
+      return true;
+    });
+    return () => sub.remove();
+  }, [step]);
 
   return {
     step,

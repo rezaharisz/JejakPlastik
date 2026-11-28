@@ -576,8 +576,21 @@ app.get('/', c => c.html(renderLandingPage({ stats: kelurahanStats(), lang: lang
 app.use('/screens/*', serveStatic({ root: fileURLToPath(new URL('../public/', import.meta.url)) }));
 app.use('/jejakplastik.apk', serveStatic({ root: fileURLToPath(new URL('../public/', import.meta.url)) }));
 
-serve({ fetch: app.fetch, port, hostname: '0.0.0.0' }, info => {
+const server = serve({ fetch: app.fetch, port, hostname: '0.0.0.0' }, info => {
   console.log(`JejakPlastik API on http://localhost:${info.port}  (RPC ${rpcUrl.replace(/api-key=[^&]+/, 'api-key=***')})`);
 });
+
+// Hosts (Railway) stop the old container with SIGTERM on every redeploy. Exit cleanly so it is not
+// reported as a crash, and close SQLite properly. Force-exit if open requests keep it alive.
+const shutdown = signal => {
+  console.log(`${signal}: shutting down`);
+  setTimeout(() => process.exit(0), 5000).unref();
+  server.close(() => {
+    db.close();
+    process.exit(0);
+  });
+};
+process.once('SIGTERM', () => shutdown('SIGTERM'));
+process.once('SIGINT', () => shutdown('SIGINT'));
 
 export { app, lotPda };

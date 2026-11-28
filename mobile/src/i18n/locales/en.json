@@ -267,7 +267,6 @@
     "pinConfirm": "Repeat password",
     "pinTitle": "Create a password",
     "pinHint": "With this phone number and password you can sign in again on another phone or after reinstalling the app.",
-    "pinPrivacy": "Your password is never sent to the server. Your account key is locked with the password on this phone, and the server only keeps the locked copy.",
     "pinInvalid": "Password must be at least 8 characters",
     "pinRequired": "Enter your password",
     "pinMismatch": "Passwords do not match",

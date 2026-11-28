@@ -1,5 +1,4 @@
 import React from 'react';
-import { Text } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { ScreenTemplate } from '../../components/templates/ScreenTemplate';
 import { Button } from '../../components/atoms/Button';
@@ -7,7 +6,6 @@ import { Gap } from '../../components/atoms/Gap';
 import { TextField } from '../../components/atoms/TextField';
 import { useChangePasswordScreen } from '../../hooks/profile/useChangePasswordScreen';
 import { passwordInputProps } from '../../utils/keybackup';
-import labelStyles from '../../styles/label-styles';
 import { Metrics } from '../../styles/metrics';
 
 const ChangePasswordScreen = () => {
@@ -38,8 +36,6 @@ const ChangePasswordScreen = () => {
         onSubmitEditing={c.onSave}
         {...passwordInputProps}
       />
-      <Gap height={Metrics.spacing.md} />
-      <Text style={labelStyles.tinyGray15Label400}>{t('auth.pinPrivacy')}</Text>
     </ScreenTemplate>
   );
 };
