@@ -63,6 +63,9 @@
     "bankNotRegistered": "This bank sampah is not registered.",
     "otherRole": "This phone is already registered with another role.",
     "rejected": "Cancelled.",
+    "clockWrong": "This phone's date or time is wrong. Set it to automatic and try again.",
+    "notSigned": "This phone could not be verified. Please try again.",
+    "notYours": "This belongs to another account.",
     "timeout": "The server did not respond. Try again.",
     "network": "Cannot reach the server. Check your internet.",
     "phoneTaken": "This phone number is already used by another account."

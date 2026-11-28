@@ -63,6 +63,9 @@
     "bankNotRegistered": "Bank sampah ini belum terdaftar.",
     "otherRole": "HP ini sudah terdaftar dengan peran lain.",
     "rejected": "Dibatalkan.",
+    "clockWrong": "Tanggal atau jam di HP ini salah. Atur ke otomatis lalu coba lagi.",
+    "notSigned": "HP ini tidak bisa diverifikasi. Silakan coba lagi.",
+    "notYours": "Ini milik akun lain.",
     "timeout": "Server tidak merespons. Coba lagi.",
     "network": "Tidak bisa terhubung ke server. Periksa internet.",
     "phoneTaken": "Nomor HP ini sudah dipakai akun lain."

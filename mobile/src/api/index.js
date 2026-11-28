@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { getEnvVars } from '../Environment';
+import { signRequest } from '../utils/wallet';
 
 // One client for the JejakPlastik server. Responses resolve to the JSON body; errors reject
 // with `message` set to the server's error text (translated later by utils/errors).
@@ -8,6 +9,18 @@ const client = axios.create({
   // Signing the last signature waits for Solana confirmation, which can take several seconds.
   timeout: 90000,
   headers: { 'content-type': 'application/json' },
+});
+
+// Every request is signed with this phone's wallet key, so the server knows which account asks.
+// The body is serialised here so the signed text is exactly what is sent.
+client.interceptors.request.use(async config => {
+  const bodyText =
+    config.data === undefined || config.data === null ? '' : typeof config.data === 'string' ? config.data : JSON.stringify(config.data);
+  if (bodyText) config.data = bodyText;
+  const path = String(config.url ?? '').split('?')[0];
+  const headers = await signRequest(config.method ?? 'get', path, bodyText);
+  if (headers) Object.entries(headers).forEach(([key, value]) => config.headers.set(key, value));
+  return config;
 });
 
 client.interceptors.response.use(

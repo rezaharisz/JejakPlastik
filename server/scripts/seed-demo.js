@@ -12,6 +12,7 @@ import { Keypair } from '@solana/web3.js';
 import nacl from 'tweetnacl';
 import bs58 from 'bs58';
 import { DATA_DIR } from '../src/paths.js';
+import { signedHeaders } from '../src/auth.js';
 
 const API = process.env.API_URL ?? 'http://localhost:8787';
 
@@ -23,11 +24,17 @@ const AREA = {
 };
 const POSTAL = { kedungmundu: '50273', gajahmungkur: '50232', kalicari: '50198' };
 
+// Requests are signed by the account they act for, like the app does (see src/auth.js).
+const secrets = new Map();
+const actorOf = (path, body) => body?.address ?? body?.bank ?? body?.holder ?? body?.receiver ?? path.match(/[1-9A-HJ-NP-Za-km-z]{32,44}/)?.[0];
+
 const call = async (method, path, body) => {
+  const text = body ? JSON.stringify(body) : '';
+  const secret = secrets.get(actorOf(path, body));
   const res = await fetch(API + path, {
     method,
-    headers: { 'content-type': 'application/json' },
-    body: body ? JSON.stringify(body) : undefined,
+    headers: { 'content-type': 'application/json', ...(secret ? signedHeaders(secret, method, path.split('?')[0], text) : {}) },
+    body: body ? text : undefined,
   });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(`${method} ${path} -> ${res.status}: ${json.error}`);
@@ -38,6 +45,7 @@ const keys = {};
 const phone = (name, area) => {
   const kp = Keypair.generate();
   keys[name] = [...kp.secretKey];
+  secrets.set(kp.publicKey.toBase58(), kp.secretKey);
   return {
     name,
     area,

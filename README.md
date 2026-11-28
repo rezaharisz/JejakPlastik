@@ -222,14 +222,16 @@ the server and on Solana. **Signing in** on any phone uses phone number + passwo
 - Attaching a backup to a number needs a signature from the wallet itself, and one number belongs to
   one account.
 
+**Signed API requests.** The phone signs every API call with the same wallet key (method, path,
+time and a hash of the body; [server/src/auth.js](server/src/auth.js)). The server only accepts a
+deposit from its bank sampah, an offer or merge from the Lot's holder, an accept from the receiver,
+and so on; a resident's deposits, a bank's history and anyone's handovers can only be read by their
+owner. Others reading a profile see the role, name and kelurahan, never the phone number, street
+address or balance. Signatures older than 10 minutes, or sent twice, are refused. Public data (trace
+pages, Lots, which are on Solana anyway, location lists) stays open.
+
 ## Honest limits
 
 - Solana proves who signed what and that a code was used once. It does not prove the plastic existed
   or that the scale was honest. Re-weighing at every handover with the 3% flag catches mismatches;
   collusion and resale loops remain, so a real product needs spot checks and audits.
-- Password sign-in: the retry limit stops outsiders, but whoever runs the server could still guess
-  weak passwords offline against the locked key (scrypt only slows each guess). A real product adds
-  an SMS/WhatsApp one-time code, or keeps the key in the phone's hardware keystore.
-- The API does not authenticate requests. Anything that changes Solana needs the phone's signature,
-  but off-chain data (profiles, deposit requests) trusts the address in the request.
-- Android only; devnet only. No crypto payments in the product.

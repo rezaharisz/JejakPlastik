@@ -13,6 +13,7 @@ import { db, now } from './db.js';
 import { activeOfferCode, findCode, lotCode, normalizeCode } from './codes.js';
 import { renderTracePage, pageLang, KELURAHAN } from './trace-page.js';
 import { renderLandingPage } from './landing-page.js';
+import { optionalSigner, signedBy } from './auth.js';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { fileURLToPath } from 'node:url';
 import { childrenOf, namesOf, packArea, resolvePath, unpackArea } from './regions.js';
@@ -68,6 +69,13 @@ const userView = u =>
     onChain: Boolean(u.on_chain),
     balanceRp: u.balance_rp,
   };
+// What anyone else may see (e.g. a bank sampah scanning a resident): no phone, street or balance.
+const publicUserView = u =>
+  u && { address: u.address, role: u.role, name: u.name, orgName: u.org_name, regionCode: u.region_code, area: areaOf(u), onChain: Boolean(u.on_chain) };
+
+// Signed-request guards (see auth.js): the account a request acts for must have signed it.
+const byBody = field => signedBy((c, b) => b?.[field]);
+const byPath = signedBy(c => c.req.param('address'));
 
 // Street address typed by the user. Private: never on-chain, never on the trace page.
 const streetOf = u => ({ line: u.address_line ?? null, rt: u.rt ?? null, rw: u.rw ?? null, postalCode: u.postal_code ?? null });
@@ -145,7 +153,7 @@ app.get('/regions/path/:code', async c => c.json(await resolvePath(c.req.param('
 
 // --- users -----------------------------------------------------------------
 
-app.post('/users', async c => {
+app.post('/users', byBody('address'), async c => {
   const b = await body(c);
   need(isAddress(b.address), 'Invalid address');
   need(ROLES.includes(b.role), 'Invalid role');
@@ -178,10 +186,12 @@ app.post('/users', async c => {
   return c.json({ user: userView(userRow(b.address)), action });
 });
 
-app.get('/users/:address', c => {
+// The owner (signed request) gets the full profile; anyone else only the public part.
+app.get('/users/:address', async c => {
   const u = userRow(c.req.param('address'));
   if (!u) throw httpError(404, 'User not found');
-  return c.json(userView(u));
+  const isOwner = (await optionalSigner(c)) === u.address;
+  return c.json(isOwner ? userView(u) : publicUserView(u));
 });
 
 app.get('/participants', c => {
@@ -219,7 +229,7 @@ app.post('/backups/unlock', async c => {
 
 // Body: { bank, resident, residentHasPhone, items: [{ material, grams }] } with one entry per
 // plastic type (max one of each). The older { material, grams } body still works.
-app.post('/deposits', async c => {
+app.post('/deposits', byBody('bank'), async c => {
   const b = await body(c);
   need(isAddress(b.bank) && isAddress(b.resident), 'Invalid address');
   const items = Array.isArray(b.items) ? b.items : [{ material: b.material, grams: b.grams }];
@@ -261,9 +271,9 @@ const withDepositInfo = action => {
   };
 };
 
-app.get('/residents/:address/pending', c => c.json(actions.pendingDepositsFor(c.req.param('address')).map(withDepositInfo)));
+app.get('/residents/:address/pending', byPath, c => c.json(actions.pendingDepositsFor(c.req.param('address')).map(withDepositInfo)));
 
-app.get('/residents/:address/deposits', async c => {
+app.get('/residents/:address/deposits', byPath, async c => {
   const rows = db.prepare('SELECT * FROM deposits WHERE resident = ? ORDER BY created_at DESC LIMIT 50').all(c.req.param('address'));
   return c.json(
     rows.map(d => ({
@@ -280,7 +290,7 @@ app.get('/residents/:address/deposits', async c => {
   );
 });
 
-app.get('/banks/:address/deposits', c => {
+app.get('/banks/:address/deposits', byPath, c => {
   // ?since=<unix seconds> (default: last 24 h; 0 = everything, newest 300 rows).
   const since = Number(c.req.query('since') ?? now() - 24 * 3600);
   const rows = db
@@ -305,7 +315,7 @@ app.get('/banks/:address/deposits', c => {
 
 // Handovers a pengepul/recycler (or bank sampah) received or handed over, newest first.
 // ?since=<unix seconds> (default 0 = everything, newest 300 rows).
-app.get('/participants/:address/handovers', async c => {
+app.get('/participants/:address/handovers', byPath, async c => {
   const address = c.req.param('address');
   const since = Number(c.req.query('since') ?? 0);
   const rows = db
@@ -349,7 +359,7 @@ app.get('/actions/:id', c => {
   return c.json(withDepositInfo(a));
 });
 
-app.post('/actions/:id/confirm', async c => {
+app.post('/actions/:id/confirm', byBody('address'), async c => {
   const { address } = await body(c);
   const a = actions.raw(c.req.param('id'));
   if (!a) throw httpError(404, 'Action not found');
@@ -358,7 +368,7 @@ app.post('/actions/:id/confirm', async c => {
   return c.json(withDepositInfo(actions.get((await actions.build(a.id)).id)));
 });
 
-app.post('/actions/:id/reject', async c => {
+app.post('/actions/:id/reject', byBody('address'), async c => {
   const { address } = await body(c);
   const a = actions.raw(c.req.param('id'));
   if (!a) throw httpError(404, 'Action not found');
@@ -368,7 +378,7 @@ app.post('/actions/:id/reject', async c => {
   return c.json(actions.get(a.id));
 });
 
-app.post('/actions/:id/sign', async c => {
+app.post('/actions/:id/sign', byBody('address'), async c => {
   const { address, signature } = await body(c);
   need(isAddress(address) && typeof signature === 'string', 'address and signature are required');
   return c.json(withDepositInfo(await actions.sign(c.req.param('id'), address, signature)));
@@ -394,7 +404,7 @@ const HANDOVER_TO = {
   RECYCLER: [],
 };
 
-app.post('/lots/offer', async c => {
+app.post('/lots/offer', byBody('holder'), async c => {
   const b = await body(c);
   await requireLot(b.lot, b.holder);
   const receiver = isAddress(b.receiver) ? userRow(b.receiver) : null;
@@ -405,7 +415,7 @@ app.post('/lots/offer', async c => {
   return c.json(await actions.create('OFFER', { lot: b.lot, holder: b.holder, receiver: b.receiver, nonce: newNonce().toString() }, b.holder));
 });
 
-app.post('/lots/recycle', async c => {
+app.post('/lots/recycle', byBody('holder'), async c => {
   const b = await body(c);
   const lot = await requireLot(b.lot, b.holder);
   need(userRow(b.holder)?.role === 'RECYCLER', 'Only a recycler can mark a Lot as recycled.');
@@ -413,13 +423,13 @@ app.post('/lots/recycle', async c => {
   return c.json(await actions.create('RECYCLE', { lot: b.lot, holder: b.holder, grams: lot.weightGrams }, b.holder));
 });
 
-app.post('/lots/cancel', async c => {
+app.post('/lots/cancel', byBody('holder'), async c => {
   const b = await body(c);
   await requireLot(b.lot, b.holder);
   return c.json(await actions.create('CANCEL', { lot: b.lot, holder: b.holder, nonce: newNonce().toString() }, b.holder));
 });
 
-app.post('/lots/accept', async c => {
+app.post('/lots/accept', byBody('receiver'), async c => {
   const b = await body(c);
   need(isAddress(b.receiver), 'Invalid receiver');
   need(Number.isInteger(b.receivedGrams) && b.receivedGrams > 0, 'Enter the weight you measured');
@@ -442,7 +452,7 @@ app.post('/lots/accept', async c => {
   );
 });
 
-app.post('/lots/resolve', async c => {
+app.post('/lots/resolve', byBody('holder'), async c => {
   const b = await body(c);
   const lot = await requireLot(b.lot, b.holder);
   need(lot.status === 'FLAGGED', 'Lot is not flagged');
@@ -464,7 +474,7 @@ app.post('/lots/resolve', async c => {
   );
 });
 
-app.post('/lots/merge', async c => {
+app.post('/lots/merge', byBody('holder'), async c => {
   const b = await body(c);
   need(Array.isArray(b.lots) && b.lots.length >= 2 && b.lots.length <= 10, 'Choose 2 to 10 Lots');
   const lots = await Promise.all(b.lots.map(l => requireLot(l, b.holder)));
@@ -472,7 +482,7 @@ app.post('/lots/merge', async c => {
   return c.json(await actions.create('MERGE', { lotId: newLotId().toString('hex'), holder: b.holder, inputs: b.lots }, b.holder));
 });
 
-app.post('/lots/split', async c => {
+app.post('/lots/split', byBody('holder'), async c => {
   const b = await body(c);
   const lot = await requireLot(b.lot, b.holder);
   need(Number.isInteger(b.gramsA) && Number.isInteger(b.gramsB) && b.gramsA > 0 && b.gramsB > 0, 'Enter both weights');

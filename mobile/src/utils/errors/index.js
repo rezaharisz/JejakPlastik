@@ -22,6 +22,10 @@ const KNOWN = [
   ['already used by another account', 'api.phoneTaken'],
   ['Address is required', 'address.streetRequired'],
   ['REJECTED', 'api.rejected'],
+  ['Request signature expired', 'api.clockWrong'],
+  ['Request not signed', 'api.notSigned'],
+  ['Request already used', 'api.notSigned'],
+  ['Not allowed for this account', 'api.notYours'],
   ['timeout', 'api.timeout'],
   ['network', 'api.network'],
 ];

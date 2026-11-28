@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { Keypair } from '@solana/web3.js';
 import nacl from 'tweetnacl';
 import bs58 from 'bs58';
+import { signedHeaders } from '../src/auth.js';
 
 const API = process.env.API_URL ?? 'http://localhost:8787';
 // Real Kota Semarang kelurahan (Kepmendagri codes)
@@ -11,11 +12,17 @@ const KEDUNGMUNDU = '33.74.10.1009'; // Kec. Tembalang
 const GAJAHMUNGKUR = '33.74.09.1005'; // Kec. Gajahmungkur
 const KALICARI = '33.74.06.1012'; // Kec. Pedurungan
 
-const call = async (method, path, body) => {
+// Every simulated phone's key, so requests are signed by the account they act for (like the app).
+const keys = new Map();
+const actorOf = (path, body) => body?.address ?? body?.bank ?? body?.holder ?? body?.receiver ?? path.match(/[1-9A-HJ-NP-Za-km-z]{32,44}/)?.[0];
+
+const call = async (method, path, body, { as, unsigned = false } = {}) => {
+  const text = body ? JSON.stringify(body) : '';
+  const secret = unsigned ? null : keys.get(as ?? actorOf(path, body));
   const res = await fetch(API + path, {
     method,
-    headers: { 'content-type': 'application/json' },
-    body: body ? JSON.stringify(body) : undefined,
+    headers: { 'content-type': 'application/json', ...(secret ? signedHeaders(secret, method, path.split('?')[0], text) : {}) },
+    body: body ? text : undefined,
   });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(`${method} ${path} -> ${res.status}: ${json.error}`), { status: res.status, json });
@@ -24,6 +31,7 @@ const call = async (method, path, body) => {
 
 const phone = name => {
   const kp = Keypair.generate();
+  keys.set(kp.publicKey.toBase58(), kp.secretKey);
   return {
     name,
     address: kp.publicKey.toBase58(),
@@ -67,6 +75,15 @@ const main = async () => {
   assert.deepEqual(sari.street, { line: sari.street.line, rt: '003', rw: '007', postalCode: '50275' });
   await assert.rejects(call('POST', '/users', { address: phone('No address').address, role: 'RESIDENT', name: 'X', phone: '081234567891', regionCode: KEDUNGMUNDU }), /Address is required/);
   console.log('  ok  address stored (RT/RW padded), missing address refused');
+
+  // Signed requests: private data only for its owner; actions only by the account they act for.
+  const seenByBank = await call('GET', `/users/${ibuSari.address}`, undefined, { as: bank.address });
+  assert.equal(seenByBank.name, 'Ibu Sari');
+  assert.ok(!('phone' in seenByBank) && !('street' in seenByBank) && !('balanceRp' in seenByBank));
+  await assert.rejects(call('POST', '/deposits', { bank: bank.address, resident: ibuSari.address, items: [{ material: 'PET', grams: 1 }] }, { unsigned: true }), /401/);
+  await assert.rejects(call('POST', '/deposits', { bank: bank.address, resident: ibuSari.address, items: [{ material: 'PET', grams: 1 }] }, { as: pengepul.address }), /403/);
+  await assert.rejects(call('GET', `/residents/${ibuSari.address}/deposits`, undefined, { as: pakBudi.address }), /403/);
+  console.log('  ok  unsigned or wrong-account requests refused; others see no phone, street or balance');
 
   // 1. Deposit with resident confirming on her phone
   const dep = await call('POST', '/deposits', { bank: bank.address, resident: ibuSari.address, material: 'PET', grams: 3200 });
