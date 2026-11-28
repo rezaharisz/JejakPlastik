@@ -1,0 +1,1305 @@
+{
+  "address": "FdsC9rJL6rfsAZVPJqtzxXrcni4hXZhmGPs2nypyVh4T",
+  "metadata": {
+    "name": "jejak_plastik",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "JejakPlastik: plastic traceability Lots on Solana"
+  },
+  "instructions": [
+    {
+      "name": "accept_lot",
+      "docs": [
+        "Receiver scans, re-weighs and accepts. Within tolerance the Lot moves to the receiver",
+        "with the receiver's weight; outside it the Lot is FLAGGED for both sides to resolve."
+      ],
+      "discriminator": [
+        176,
+        135,
+        74,
+        194,
+        219,
+        2,
+        198,
+        209
+      ],
+      "accounts": [
+        {
+          "name": "lot",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "lot.lot_id",
+                "account": "Lot"
+              }
+            ]
+          }
+        },
+        {
+          "name": "receiver_participant",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  97,
+                  114,
+                  116,
+                  105,
+                  99,
+                  105,
+                  112,
+                  97,
+                  110,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "receiver"
+              }
+            ]
+          }
+        },
+        {
+          "name": "receiver",
+          "signer": true
+        }
+      ],
+      "args": [
+        {
+          "name": "nonce",
+          "type": "u64"
+        },
+        {
+          "name": "received_grams",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "cancel_offer",
+      "discriminator": [
+        92,
+        203,
+        223,
+        40,
+        92,
+        89,
+        53,
+        119
+      ],
+      "accounts": [
+        {
+          "name": "lot",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "lot.lot_id",
+                "account": "Lot"
+              }
+            ]
+          }
+        },
+        {
+          "name": "holder",
+          "signer": true,
+          "relations": [
+            "lot"
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "new_nonce",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "create_deposit",
+      "docs": [
+        "Bank sampah records a resident deposit. The resident signer is optional: without it the",
+        "deposit is marked OPERATOR-confirmed (printed member card, no smartphone)."
+      ],
+      "discriminator": [
+        157,
+        30,
+        11,
+        129,
+        16,
+        166,
+        115,
+        75
+      ],
+      "accounts": [
+        {
+          "name": "lot",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  116
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "lot_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "bank_participant",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  97,
+                  114,
+                  116,
+                  105,
+                  99,
+                  105,
+                  112,
+                  97,
+                  110,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "bank"
+              }
+            ]
+          }
+        },
+        {
+          "name": "bank",
+          "signer": true
+        },
+        {
+          "name": "resident",
+          "signer": true,
+          "optional": true
+        },
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "lot_id",
+          "type": {
+            "array": [
+              "u8",
+              16
+            ]
+          }
+        },
+        {
+          "name": "material",
+          "type": {
+            "defined": {
+              "name": "Material"
+            }
+          }
+        },
+        {
+          "name": "weight_grams",
+          "type": "u64"
+        },
+        {
+          "name": "evidence_hash",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "initialize",
+      "docs": [
+        "One-time setup: stores the admin key that verifies participants."
+      ],
+      "discriminator": [
+        175,
+        175,
+        109,
+        31,
+        13,
+        152,
+        155,
+        237
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "admin",
+          "signer": true
+        },
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "mark_recycled",
+      "docs": [
+        "Final step: the recycler that holds an ACTIVE Lot marks it RECYCLED. Every other",
+        "instruction needs ACTIVE (or OFFERED/FLAGGED), so a recycled Lot can never change again."
+      ],
+      "discriminator": [
+        4,
+        242,
+        95,
+        135,
+        143,
+        251,
+        119,
+        118
+      ],
+      "accounts": [
+        {
+          "name": "lot",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "lot.lot_id",
+                "account": "Lot"
+              }
+            ]
+          }
+        },
+        {
+          "name": "holder_participant",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  97,
+                  114,
+                  116,
+                  105,
+                  99,
+                  105,
+                  112,
+                  97,
+                  110,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "holder"
+              }
+            ]
+          }
+        },
+        {
+          "name": "holder",
+          "signer": true,
+          "relations": [
+            "lot"
+          ]
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "merge_lots",
+      "docs": [
+        "Combines 2..=10 ACTIVE Lots of one holder into a new Lot. Inputs are passed as writable",
+        "remaining accounts. The program computes the weight; inputs become MERGED."
+      ],
+      "discriminator": [
+        116,
+        25,
+        223,
+        254,
+        242,
+        205,
+        82,
+        58
+      ],
+      "accounts": [
+        {
+          "name": "lot",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  116
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "lot_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "holder",
+          "signer": true
+        },
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "lot_id",
+          "type": {
+            "array": [
+              "u8",
+              16
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "offer_lot",
+      "docs": [
+        "Holder offers a Lot to a named receiver. The nonce goes in the QR code; a new offer",
+        "or a cancel changes it, so older codes stop working."
+      ],
+      "discriminator": [
+        12,
+        127,
+        153,
+        184,
+        155,
+        167,
+        199,
+        108
+      ],
+      "accounts": [
+        {
+          "name": "lot",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "lot.lot_id",
+                "account": "Lot"
+              }
+            ]
+          }
+        },
+        {
+          "name": "holder",
+          "signer": true,
+          "relations": [
+            "lot"
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "receiver",
+          "type": "pubkey"
+        },
+        {
+          "name": "nonce",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "register_participant",
+      "docs": [
+        "Registers a bank sampah, pengepul or recycler. Signed by the participant and the admin,",
+        "so a registered participant is always verified."
+      ],
+      "discriminator": [
+        248,
+        112,
+        38,
+        215,
+        226,
+        230,
+        249,
+        40
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "participant",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  97,
+                  114,
+                  116,
+                  105,
+                  99,
+                  105,
+                  112,
+                  97,
+                  110,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "authority"
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority",
+          "signer": true
+        },
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "role",
+          "type": {
+            "defined": {
+              "name": "Role"
+            }
+          }
+        },
+        {
+          "name": "area_code",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "resolve_flag",
+      "docs": [
+        "Holder resolves a FLAGGED Lot: either agree to the receiver's weight (Lot moves) or",
+        "reject (Lot returns to the holder as ACTIVE)."
+      ],
+      "discriminator": [
+        120,
+        121,
+        174,
+        195,
+        147,
+        163,
+        189,
+        44
+      ],
+      "accounts": [
+        {
+          "name": "lot",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "lot.lot_id",
+                "account": "Lot"
+              }
+            ]
+          }
+        },
+        {
+          "name": "holder",
+          "signer": true,
+          "relations": [
+            "lot"
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "agree",
+          "type": "bool"
+        },
+        {
+          "name": "new_nonce",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "split_lot",
+      "docs": [
+        "Splits one ACTIVE Lot into two new Lots (repeat to get more parts).",
+        "The parts may weigh less than the original (sorting loss), never more."
+      ],
+      "discriminator": [
+        132,
+        250,
+        187,
+        57,
+        224,
+        1,
+        94,
+        90
+      ],
+      "accounts": [
+        {
+          "name": "source",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "source.lot_id",
+                "account": "Lot"
+              }
+            ]
+          }
+        },
+        {
+          "name": "lot_a",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  116
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "lot_a_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "lot_b",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  116
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "lot_b_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "holder",
+          "signer": true
+        },
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "lot_a_id",
+          "type": {
+            "array": [
+              "u8",
+              16
+            ]
+          }
+        },
+        {
+          "name": "lot_b_id",
+          "type": {
+            "array": [
+              "u8",
+              16
+            ]
+          }
+        },
+        {
+          "name": "grams_a",
+          "type": "u64"
+        },
+        {
+          "name": "grams_b",
+          "type": "u64"
+        }
+      ]
+    }
+  ],
+  "accounts": [
+    {
+      "name": "Config",
+      "discriminator": [
+        155,
+        12,
+        170,
+        224,
+        30,
+        250,
+        204,
+        130
+      ]
+    },
+    {
+      "name": "Lot",
+      "discriminator": [
+        2,
+        198,
+        93,
+        153,
+        205,
+        31,
+        101,
+        252
+      ]
+    },
+    {
+      "name": "Participant",
+      "discriminator": [
+        32,
+        142,
+        108,
+        79,
+        247,
+        179,
+        54,
+        6
+      ]
+    }
+  ],
+  "events": [
+    {
+      "name": "LotCreated",
+      "discriminator": [
+        52,
+        9,
+        70,
+        235,
+        197,
+        238,
+        10,
+        181
+      ]
+    },
+    {
+      "name": "LotFlagged",
+      "discriminator": [
+        2,
+        184,
+        246,
+        64,
+        106,
+        31,
+        174,
+        201
+      ]
+    },
+    {
+      "name": "LotRecycled",
+      "discriminator": [
+        218,
+        88,
+        30,
+        191,
+        50,
+        145,
+        111,
+        206
+      ]
+    },
+    {
+      "name": "LotTransferred",
+      "discriminator": [
+        248,
+        21,
+        188,
+        66,
+        187,
+        86,
+        26,
+        14
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "ZeroWeight",
+      "msg": "Weight must be greater than zero"
+    },
+    {
+      "code": 6001,
+      "name": "NotVerified",
+      "msg": "Participant is not verified"
+    },
+    {
+      "code": 6002,
+      "name": "WrongRole",
+      "msg": "Participant has the wrong role for this action"
+    },
+    {
+      "code": 6003,
+      "name": "NotActive",
+      "msg": "Lot is not active"
+    },
+    {
+      "code": 6004,
+      "name": "NotOffered",
+      "msg": "Lot is not offered"
+    },
+    {
+      "code": 6005,
+      "name": "NotFlagged",
+      "msg": "Lot is not flagged"
+    },
+    {
+      "code": 6006,
+      "name": "CodeUsed",
+      "msg": "This code has already been used"
+    },
+    {
+      "code": 6007,
+      "name": "NotReceiver",
+      "msg": "This Lot was not offered to you"
+    },
+    {
+      "code": 6008,
+      "name": "NotHolder",
+      "msg": "Only the current holder can do this"
+    },
+    {
+      "code": 6009,
+      "name": "SelfOffer",
+      "msg": "Cannot offer a Lot to its own holder"
+    },
+    {
+      "code": 6010,
+      "name": "NonceReused",
+      "msg": "Nonce must change"
+    },
+    {
+      "code": 6011,
+      "name": "BadInputCount",
+      "msg": "Merge needs 2 to 10 Lots"
+    },
+    {
+      "code": 6012,
+      "name": "InputNotWritable",
+      "msg": "Merge input must be writable"
+    },
+    {
+      "code": 6013,
+      "name": "DuplicateInput",
+      "msg": "Same Lot passed twice"
+    },
+    {
+      "code": 6014,
+      "name": "SplitTooHeavy",
+      "msg": "Split parts weigh more than the original"
+    },
+    {
+      "code": 6015,
+      "name": "Overflow",
+      "msg": "Arithmetic overflow"
+    }
+  ],
+  "types": [
+    {
+      "name": "Config",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "admin",
+            "type": "pubkey"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ConfirmedBy",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "ResidentPhone"
+          },
+          {
+            "name": "Operator"
+          }
+        ]
+      }
+    },
+    {
+      "name": "CreateKind",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Deposit"
+          },
+          {
+            "name": "Merge"
+          },
+          {
+            "name": "Split"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Lot",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "lot_id",
+            "type": {
+              "array": [
+                "u8",
+                16
+              ]
+            }
+          },
+          {
+            "name": "material",
+            "type": {
+              "defined": {
+                "name": "Material"
+              }
+            }
+          },
+          {
+            "name": "weight_grams",
+            "type": "u64"
+          },
+          {
+            "name": "origin_area",
+            "type": "u32"
+          },
+          {
+            "name": "holder",
+            "type": "pubkey"
+          },
+          {
+            "name": "status",
+            "type": {
+              "defined": {
+                "name": "LotStatus"
+              }
+            }
+          },
+          {
+            "name": "offered_to",
+            "type": {
+              "option": "pubkey"
+            }
+          },
+          {
+            "name": "nonce",
+            "type": "u64"
+          },
+          {
+            "name": "pending_grams",
+            "docs": [
+              "Receiver's weight while FLAGGED."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "parents",
+            "type": {
+              "vec": "pubkey"
+            }
+          },
+          {
+            "name": "children",
+            "type": {
+              "vec": "pubkey"
+            }
+          },
+          {
+            "name": "evidence_hash",
+            "docs": [
+              "Hash of the photo and scale reading stored off-chain."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "confirmed_by",
+            "type": {
+              "defined": {
+                "name": "ConfirmedBy"
+              }
+            }
+          },
+          {
+            "name": "created_at",
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "LotCreated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "lot",
+            "type": "pubkey"
+          },
+          {
+            "name": "kind",
+            "type": {
+              "defined": {
+                "name": "CreateKind"
+              }
+            }
+          },
+          {
+            "name": "holder",
+            "type": "pubkey"
+          },
+          {
+            "name": "weight_grams",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "LotFlagged",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "lot",
+            "type": "pubkey"
+          },
+          {
+            "name": "declared_grams",
+            "type": "u64"
+          },
+          {
+            "name": "received_grams",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "LotRecycled",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "lot",
+            "type": "pubkey"
+          },
+          {
+            "name": "recycler",
+            "type": "pubkey"
+          },
+          {
+            "name": "weight_grams",
+            "type": "u64"
+          },
+          {
+            "name": "at",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "LotStatus",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Active"
+          },
+          {
+            "name": "Offered"
+          },
+          {
+            "name": "Merged"
+          },
+          {
+            "name": "Split"
+          },
+          {
+            "name": "Flagged"
+          },
+          {
+            "name": "Recycled"
+          }
+        ]
+      }
+    },
+    {
+      "name": "LotTransferred",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "lot",
+            "type": "pubkey"
+          },
+          {
+            "name": "from",
+            "type": "pubkey"
+          },
+          {
+            "name": "to",
+            "type": "pubkey"
+          },
+          {
+            "name": "received_grams",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Material",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Pet"
+          },
+          {
+            "name": "Hdpe"
+          },
+          {
+            "name": "Pp"
+          },
+          {
+            "name": "Ldpe"
+          },
+          {
+            "name": "Mixed"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Participant",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "role",
+            "type": {
+              "defined": {
+                "name": "Role"
+              }
+            }
+          },
+          {
+            "name": "area_code",
+            "docs": [
+              "Kelurahan code: public area only, never a street address."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "verified",
+            "type": "bool"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Role",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "BankSampah"
+          },
+          {
+            "name": "Pengepul"
+          },
+          {
+            "name": "Recycler"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,232 @@
+# JejakPlastik
+
+**Plastic traceability on Solana, from household to recycler.** Built for Semarang, Indonesia.
+
+A resident hands in sorted plastic at a *bank sampah* (community waste bank). The bank sampah weighs
+it, and the resident confirms the deposit on their phone. From there the plastic moves in **Lots** to
+a *pengepul* (collector) and then to a recycler. At every handover the receiver re-weighs the Lot and
+both sides sign. Every handover code works only once, and every kilogram can be traced back to the
+*kelurahan* (neighbourhood) it came from. Anyone can check a Lot on a public trace page.
+
+Trace records live on Solana. Names, phone numbers, addresses and rupiah balances stay off-chain.
+Residents and operators never hold SOL or see a wallet: the server pays every fee.
+
+| | |
+| --- | --- |
+| Live demo | https://jejakplastik-production.up.railway.app (landing page; public trace page at [`/t`](https://jejakplastik-production.up.railway.app/t)) |
+| Demo video | _TODO: video link_ (under 3 minutes) |
+| Android APK | _TODO: release link_ |
+| Network | Solana **devnet** |
+
+## Devnet deployment
+
+| What | Address |
+| --- | --- |
+| **Program** | [`FdsC9rJL6rfsAZVPJqtzxXrcni4hXZhmGPs2nypyVh4T`](https://explorer.solana.com/address/FdsC9rJL6rfsAZVPJqtzxXrcni4hXZhmGPs2nypyVh4T?cluster=devnet) |
+| Config (PDA) | [`AY8Cgh5JR8g7LJykwtGFnCJTzTx1gNiY7cFcaFuAF82d`](https://explorer.solana.com/address/AY8Cgh5JR8g7LJykwtGFnCJTzTx1gNiY7cFcaFuAF82d?cluster=devnet) |
+| Admin (registers participants) | `AA7p8fpC7HaUnB1336beMN8maQvzM4gU2ZEQLmnF9nPa` |
+| Fee payer (server) | `5ne1ypo9seHDAbYvurDVDzWpqjnUZb5dybPqBC2HUckc` |
+| Upgrade authority | `CGPr3dusi3moF9pjm4r3cDpcipXxmSGsPXq2DRfRQoke` |
+
+## How it works
+
+```
+resident ──deposit──▶ bank sampah ──handover──▶ pengepul ──handover──▶ recycler
+            (both sign)            (re-weigh, both sign)   (re-weigh, both sign)
+```
+
+1. **Deposit.** The bank sampah scans the resident's QR and enters the weight for each plastic type.
+   Each type becomes its own Lot, all in one transaction, which the resident confirms on their phone.
+2. **Merge / split.** Operators combine small Lots into one bigger Lot (or split one) before selling.
+   A merged Lot keeps links to all its parent Lots.
+3. **Handover.** The sender offers a Lot to a receiver with a one-time QR or typed short code. The
+   receiver re-weighs: within 3% the Lot moves; beyond 3% it is **FLAGGED** until both sides resolve it.
+4. **Trace.** Anyone opens a Lot's public page and sees the whole tree: which kelurahan, which banks,
+   which handovers, with links to each transaction on Solana Explorer.
+
+## Solana program
+
+Rust, [Anchor](https://www.anchor-lang.com/) 1.2.2. Source: [program/programs/jejak_plastik/src/lib.rs](program/programs/jejak_plastik/src/lib.rs).
+
+| Instruction | What it does |
+| --- | --- |
+| `initialize` | Creates the Config PDA with the admin key |
+| `register_participant` | Admin registers a bank sampah, pengepul or recycler with its role and area |
+| `create_deposit` | Bank sampah + resident create a Lot (weight, plastic type, kelurahan) |
+| `offer_lot` / `cancel_offer` | Sender offers a Lot to a receiver with a one-time nonce |
+| `accept_lot` | Receiver accepts with the re-weighed grams; more than 3% off sets FLAGGED |
+| `resolve_flag` | Both sides agree or reject a flagged handover |
+| `merge_lots` | Combines Lots into a new Lot that records its parents |
+| `split_lot` | Splits a Lot into parts that record their parent |
+| `mark_recycled` | Recycler closes the Lot's journey |
+
+Accounts: `Config`, `Participant` (PDA per wallet), `Lot` (PDA per Lot id). A Lot's origin is a
+`u32`: the 10-digit Kepmendagri kelurahan code packed reversibly as provinsi 7 bits | kab/kota 7 |
+kecamatan 7 | kelurahan/desa 1 | number 10 (`packArea` / `unpackArea` in
+[server/src/regions.js](server/src/regions.js)). `0xFFFFFFFF` means mixed areas after a merge.
+
+### Solana libraries used
+
+- **Program:** `anchor-lang` (accounts, PDAs, constraints).
+- **Server** ([server/src/chain.js](server/src/chain.js)): `@anchor-lang/core` (IDL client, instruction
+  builders, account fetches), `@solana/web3.js` (connection, transactions, fee payer, partial signing),
+  `tweetnacl` + `bs58` (signature checks).
+- **App** ([mobile/src/utils/wallet](mobile/src/utils/wallet)): `tweetnacl` ed25519 keypair per phone,
+  signs the transaction message the server builds; `bs58` addresses.
+
+## Repository layout
+
+| Folder | What |
+| --- | --- |
+| `program/` | Anchor program (Rust) |
+| `server/` | Node.js API: fee payer, transaction builder, accounts, locations, public trace page |
+| `mobile/` | React Native (Expo) Android app for residents, bank sampah, pengepul and recycler |
+| `scripts/` | Toolchain setup (WSL) |
+
+Code rules for the app: [mobile/STRUCTURE.md](mobile/STRUCTURE.md).
+
+## Setup
+
+To try the app, the quickest way is the **live demo** and **APK** above. To run everything yourself,
+follow the steps below.
+
+> **Why you deploy your own copy:** registering participants needs the admin key, and that key is
+> kept on our server, not in git. So a fresh clone deploys its own program to devnet (about 10 minutes).
+
+### Prerequisites
+
+| Tool | Version | For |
+| --- | --- | --- |
+| Node.js | 24 (tested on 24.16) | server, app |
+| Rust + Solana CLI + Anchor | Anchor 1.2.2 | program (on Windows: inside WSL Ubuntu) |
+| Android Studio | SDK + an emulator, JDK 17 | app |
+
+On Windows, install the Solana toolchain into WSL once:
+
+```sh
+wsl -d Ubuntu -- bash /mnt/d/Projects/JejakPlastik/scripts/setup-wsl.sh
+```
+
+It installs build tools, Rust, the Solana CLI, Anchor 1.2.2 (via `avm`), points the CLI at devnet and
+creates a deployer key at `~/.config/solana/id.json`. On macOS/Linux, run the same script directly.
+(Change the `/mnt/d/Projects/JejakPlastik` path in the commands below to where you cloned the repo.)
+
+### 1. Build and deploy the program
+
+```sh
+cd program
+anchor build            # creates target/deploy/jejak_plastik-keypair.json (your program id)
+anchor keys sync        # writes your program id into lib.rs and Anchor.toml
+anchor build
+solana airdrop 2        # or https://faucet.solana.com; a deploy needs about 3 SOL
+solana program deploy --url devnet --program-id target/deploy/jejak_plastik-keypair.json target/deploy/jejak_plastik.so
+```
+
+From Windows, wrap each command: `wsl -d Ubuntu -- bash -lc "cd /mnt/d/Projects/JejakPlastik/program && anchor build"`.
+
+### 2. Start the API server
+
+```sh
+cd server
+npm install
+cp .env.example .env              # set RPC_URL (devnet; the public https://api.devnet.solana.com works)
+npm run sync-idl                  # copies the IDL (with your program id) from program/target
+node scripts/init-chain.js        # creates server/data/fee-payer.json + admin.json, prints the fee payer
+solana airdrop 2 <FEE_PAYER> --url devnet
+node scripts/init-chain.js        # run again: initializes Config with your admin key
+npm start                         # http://localhost:8787
+```
+
+Keys in `server/data/` are git-ignored. Check it runs: `http://localhost:8787/health`, the landing
+page at `http://localhost:8787/` and the public trace page at `http://localhost:8787/t`.
+
+Landing page extras (optional): set `APK_URL`, `VIDEO_URL` and `REPO_URL` in `.env`, or drop the
+release APK at `server/public/jejakplastik.apk` (git-ignored). Screenshots placed in
+`server/public/screens/` (png/jpg/webp, shown in file-name order) appear in an "App" section.
+
+Tests: `npm run e2e` (whole Lot flow on chain; local validator by default, or set
+`RPC_URL=https://api.devnet.solana.com`), `node scripts/api-e2e.js` and `node scripts/backup-e2e.js`
+(API, with the server running).
+
+### 3. Run the Android app
+
+Native build (no Expo Go).
+
+```sh
+cd mobile
+npm install
+npm run android:setup:staging   # generates android/ for "JejakPlastik Beta" (com.rezadev.jejakplastikbeta)
+npm run android                 # builds, installs and opens on the emulator / connected phone
+```
+
+- The emulator reaches the server on your PC at `http://10.0.2.2:8787` (the staging default).
+- On a real phone, put your PC's Wi-Fi address in `mobile/.env.local`, e.g.
+  `EXPO_PUBLIC_API_URL=http://192.168.1.37:8787` (find it with `ipconfig` / `ip addr`).
+- `npm run android:setup:prod` builds "JejakPlastik" (`com.rezadev.jejakplastik`) instead.
+- `npm start` runs Metro only, when the app is already installed and only JS changed.
+- `npm run clean:android` removes `android/` to start over. `android/` and `.native-config.json`
+  are generated; change `app.config.js` and rerun the setup command.
+- Run Metro from a normal terminal. With `CI=1` Metro does not watch files.
+
+### Trying the flow
+
+1. Sign up one phone (or emulator) as **Bank sampah** and another as **Resident**, both with a real
+   kelurahan (e.g. Kota Semarang → Tembalang → Kedungmundu).
+2. Bank sampah: scan the resident's QR (Home → My QR), enter weights per plastic type. The resident
+   confirms on their phone.
+3. Sign up a **Pengepul**, hand a Lot over by QR or short code, accept with the re-weighed weight.
+4. Open the Lot's trace in the app or at `http://<server>/t/<code>`, and follow the Explorer links.
+
+### Daily use and troubleshooting
+
+Start the server first (`cd server && npm start`), then the app (`cd mobile && npm start`). If the
+server is not running, the location picker shows "Could not load the list" and other screens show
+network errors.
+
+Stop with `Ctrl+C`. If port 8787 or 8081 is still taken (Windows PowerShell):
+
+```powershell
+Get-NetTCPConnection -LocalPort 8787 -State Listen | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }   # server
+Get-NetTCPConnection -LocalPort 8081 -State Listen | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }   # Metro
+```
+
+Redeploy after a program change:
+
+```sh
+cd program && anchor build && solana program deploy --url devnet --program-id target/deploy/jejak_plastik-keypair.json target/deploy/jejak_plastik.so
+cd ../server && npm run sync-idl
+```
+
+## Locations
+
+Provinsi → kabupaten/kota → kecamatan → kelurahan/desa use the official Kepmendagri codes (e.g.
+`33.74.10.1009` = Kedungmundu, Kec. Tembalang, Kota Semarang), from the free
+[wilayah.id](https://wilayah.id) API. The server caches them in SQLite (`/regions?parent=`). The app
+caches them again in WatermelonDB, so the picker works offline after the first load.
+
+## Wallet design
+
+Each phone creates an ed25519 keypair on first launch and keeps it in SecureStore (no seed phrase).
+The server builds every transaction and pays the fee; phones only sign the message.
+
+The key is the account. **Keluar** (sign out) deletes the key from the phone; the account stays on
+the server and on Solana. **Signing in** on any phone uses phone number + password (8+ characters):
+
+- On the phone, `scrypt(password, random salt)` gives two values: one locks the wallet key
+  (`nacl.secretbox`), the other is an auth token.
+- The server stores the phone number, salt, locked key and `sha256(auth token)`, never the password or
+  the key. It hands out the locked key only for the right token, with 5 tries and then a 15-minute lock.
+- Attaching a backup to a number needs a signature from the wallet itself, and one number belongs to
+  one account.
+
+## Honest limits
+
+- Solana proves who signed what and that a code was used once. It does not prove the plastic existed
+  or that the scale was honest. Re-weighing at every handover with the 3% flag catches mismatches;
+  collusion and resale loops remain, so a real product needs spot checks and audits.
+- Password sign-in: the retry limit stops outsiders, but whoever runs the server could still guess
+  weak passwords offline against the locked key (scrypt only slows each guess). A real product adds
+  an SMS/WhatsApp one-time code, or keeps the key in the phone's hardware keystore.
+- The API does not authenticate requests. Anything that changes Solana needs the phone's signature,
+  but off-chain data (profiles, deposit requests) trusts the address in the request.
+- Android only; devnet only. No crypto payments in the product.

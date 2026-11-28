@@ -1,0 +1,26 @@
+{
+  "name": "jejakplastik-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "JejakPlastik fee payer, API and public trace page",
+  "type": "module",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "sync-idl": "node scripts/sync-idl.js",
+    "e2e": "node scripts/e2e.js"
+  },
+  "dependencies": {
+    "@anchor-lang/core": "^1.2.2",
+    "@hono/node-server": "^2.1.11",
+    "@solana/web3.js": "^1.99.0",
+    "bn.js": "^5.2.5",
+    "bs58": "^6.0.0",
+    "dotenv": "^18.0.10",
+    "hono": "^4.13.23",
+    "tweetnacl": "^1.0.3"
+  }
+}

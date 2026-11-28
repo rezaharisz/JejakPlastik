@@ -1,0 +1,77 @@
+import axios from 'axios';
+import { getEnvVars } from '../Environment';
+
+// One client for the JejakPlastik server. Responses resolve to the JSON body; errors reject
+// with `message` set to the server's error text (translated later by utils/errors).
+const client = axios.create({
+  baseURL: getEnvVars().apiUrl,
+  // Signing the last signature waits for Solana confirmation, which can take several seconds.
+  timeout: 90000,
+  headers: { 'content-type': 'application/json' },
+});
+
+client.interceptors.response.use(
+  response => response.data,
+  error => {
+    const message =
+      error.response?.data?.error ?? (error.code === 'ECONNABORTED' ? 'timeout' : 'network');
+    return Promise.reject(
+      Object.assign(new Error(message), {
+        status: error.response?.status,
+        attemptsLeft: error.response?.data?.attemptsLeft,
+      }),
+    );
+  },
+);
+
+// Public trace page. `lang` ('id' | 'en') is passed when the app opens it, so it matches the app;
+// shared links leave it out and the recipient's browser language decides.
+export const traceUrl = (code, lang) => `${getEnvVars().apiUrl}/t/${code}${lang ? `?lang=${lang}` : ''}`;
+export const explorerTxUrl = tx => `https://explorer.solana.com/tx/${tx}?cluster=${getEnvVars().cluster}`;
+
+export default {
+  // reference data
+  health: () => client.get('/health'),
+  prices: () => client.get('/prices'),
+  regions: parent => client.get('/regions', { params: { parent } }),
+
+  // users
+  registerUser: body => client.post('/users', body),
+  getUser: address => client.get(`/users/${address}`),
+  participants: role => client.get('/participants', { params: role ? { role } : {} }),
+
+  // PIN sign-in
+  saveBackup: body => client.post('/backups', body),
+  backupSalt: phone => client.get('/backups/salt', { params: { phone } }),
+  backupStatus: address => client.get(`/backups/status/${address}`),
+  unlockBackup: body => client.post('/backups/unlock', body),
+
+  // deposits
+  createDeposit: body => client.post('/deposits', body),
+  pendingDeposits: resident => client.get(`/residents/${resident}/pending`),
+  residentDeposits: resident => client.get(`/residents/${resident}/deposits`),
+  // since: unix seconds; omitted = last 24 h, 0 = full history
+  bankDeposits: (bank, since) => client.get(`/banks/${bank}/deposits`, { params: since == null ? {} : { since } }),
+  handovers: (address, since) => client.get(`/participants/${address}/handovers`, { params: since == null ? {} : { since } }),
+
+  // actions (signing)
+  getAction: id => client.get(`/actions/${id}`),
+  confirmAction: (id, address) => client.post(`/actions/${id}/confirm`, { address }),
+  rejectAction: (id, address) => client.post(`/actions/${id}/reject`, { address }),
+  signAction: (id, address, signature) => client.post(`/actions/${id}/sign`, { address, signature }),
+
+  // lots
+  lotsOf: holder => client.get(`/holders/${holder}/lots`),
+  offersTo: receiver => client.get(`/receivers/${receiver}/offers`),
+  getLot: lot => client.get(`/lots/${lot}`),
+  traceLot: lot => client.get(`/lots/${lot}/trace`),
+  journeyOf: lot => client.get(`/lots/${lot}/journey`),
+  lookupCode: code => client.get(`/codes/${encodeURIComponent(code)}`),
+  offerLot: body => client.post('/lots/offer', body),
+  cancelOffer: body => client.post('/lots/cancel', body),
+  acceptLot: body => client.post('/lots/accept', body),
+  resolveFlag: body => client.post('/lots/resolve', body),
+  mergeLots: body => client.post('/lots/merge', body),
+  splitLot: body => client.post('/lots/split', body),
+  recycleLot: body => client.post('/lots/recycle', body),
+};

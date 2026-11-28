@@ -1,0 +1,144 @@
+// API-level end-to-end: four simulated phones talk to the running server over HTTP.
+// Usage: API_URL=http://localhost:8787 node scripts/api-e2e.js
+import assert from 'node:assert/strict';
+import { Keypair } from '@solana/web3.js';
+import nacl from 'tweetnacl';
+import bs58 from 'bs58';
+
+const API = process.env.API_URL ?? 'http://localhost:8787';
+// Real Kota Semarang kelurahan (Kepmendagri codes)
+const KEDUNGMUNDU = '33.74.10.1009'; // Kec. Tembalang
+const GAJAHMUNGKUR = '33.74.09.1005'; // Kec. Gajahmungkur
+const KALICARI = '33.74.06.1012'; // Kec. Pedurungan
+
+const call = async (method, path, body) => {
+  const res = await fetch(API + path, {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(`${method} ${path} -> ${res.status}: ${json.error}`), { status: res.status, json });
+  return json;
+};
+
+const phone = name => {
+  const kp = Keypair.generate();
+  return {
+    name,
+    address: kp.publicKey.toBase58(),
+    sign: message => bs58.encode(nacl.sign.detached(Buffer.from(message, 'base64'), kp.secretKey)),
+  };
+};
+
+const signAll = async (action, phones) => {
+  let a = action;
+  for (const p of phones) {
+    if (a.signers.includes(p.address) && !a.signed.includes(p.address)) {
+      a = await call('POST', `/actions/${a.id}/sign`, { address: p.address, signature: p.sign(a.message) });
+    }
+  }
+  assert.equal(a.status, 'SUBMITTED', `${a.kind}: ${a.status} ${a.error ?? ''}`);
+  console.log(`  ok  ${a.kind.padEnd(8)} ${JSON.stringify(a.result).slice(0, 110)}`);
+  return a.result;
+};
+
+const register = async (p, role, extra = {}) => {
+  const { user, action } = await call('POST', '/users', { address: p.address, role, name: p.name, phone: '081234567890', regionCode: KEDUNGMUNDU, street: { line: `Jl. Contoh No. ${Math.floor(Math.random() * 99) + 1}`, rt: '3', rw: '07', postalCode: '50275' }, ...extra });
+  if (action) await signAll(action, [p]);
+  return user;
+};
+
+const main = async () => {
+  console.log(`API ${API}`, await call('GET', '/health'));
+  const ibuSari = phone('Ibu Sari');
+  const pakBudi = phone('Pak Budi');
+  const bank = phone('Mawar operator');
+  const pengepul = phone('Pengepul operator');
+  const recycler = phone('Recycler operator');
+
+  await register(ibuSari, 'RESIDENT');
+  await register(pakBudi, 'RESIDENT', { regionCode: GAJAHMUNGKUR });
+  await register(bank, 'BANK_SAMPAH', { orgName: 'Bank Sampah Mawar' });
+  await register(pengepul, 'PENGEPUL', { orgName: 'Pengepul Jaya', regionCode: GAJAHMUNGKUR });
+  await register(recycler, 'RECYCLER', { orgName: 'PT Daur Ulang Semarang', regionCode: KALICARI });
+  assert.ok((await call('GET', '/participants?role=PENGEPUL')).some(p => p.address === pengepul.address));
+  const sari = await call('GET', `/users/${ibuSari.address}`);
+  assert.deepEqual(sari.street, { line: sari.street.line, rt: '003', rw: '007', postalCode: '50275' });
+  await assert.rejects(call('POST', '/users', { address: phone('No address').address, role: 'RESIDENT', name: 'X', phone: '081234567891', regionCode: KEDUNGMUNDU }), /Address is required/);
+  console.log('  ok  address stored (RT/RW padded), missing address refused');
+
+  // 1. Deposit with resident confirming on her phone
+  const dep = await call('POST', '/deposits', { bank: bank.address, resident: ibuSari.address, material: 'PET', grams: 3200 });
+  assert.equal(dep.status, 'AWAITING_RESIDENT');
+  const pending = await call('GET', `/residents/${ibuSari.address}/pending`);
+  assert.equal(pending[0].id, dep.id);
+  assert.equal(pending[0].bankName, 'Bank Sampah Mawar');
+  const built = await call('POST', `/actions/${dep.id}/confirm`, { address: ibuSari.address });
+  const r1 = await signAll(built, [ibuSari, bank]);
+  assert.equal(r1.amountRp, 9600);
+  assert.equal((await call('GET', `/users/${ibuSari.address}`)).balanceRp, 9600);
+
+  // 2. Deposit from a printed member card (operator confirms)
+  const dep2 = await call('POST', '/deposits', { bank: bank.address, resident: pakBudi.address, material: 'PET', grams: 1500, residentHasPhone: false });
+  await signAll(dep2, [bank]);
+
+  // 3. Merge both into a bag
+  const lots = await call('GET', `/holders/${bank.address}/lots`);
+  assert.equal(lots.length, 2);
+  const merged = await signAll(await call('POST', '/lots/merge', { holder: bank.address, lots: lots.map(l => l.address) }), [bank]);
+
+  // Old deposit code now says "Already merged into ..."
+  const old = await call('GET', `/codes/${r1.code}`);
+  assert.equal(old.lotData.status, 'MERGED');
+
+  // 4. Offer bag to pengepul -> short code
+  const offer = await signAll(await call('POST', '/lots/offer', { holder: bank.address, lot: merged.lot, receiver: pengepul.address }), [bank]);
+  assert.match(offer.code, /^SMG-[2-9A-Z]{4}-[2-9A-Z]{2}$/);
+  assert.equal((await call('GET', `/receivers/${pengepul.address}/offers`))[0].address, merged.lot);
+
+  // 5. Pengepul types the short code (lower case, no dashes) and accepts 4.65 kg
+  const accept = await signAll(
+    await call('POST', '/lots/accept', { receiver: pengepul.address, code: offer.code.toLowerCase().replace(/-/g, ''), receivedGrams: 4650 }),
+    [pengepul],
+  );
+  assert.equal(accept.status, 'ACTIVE');
+
+  // 6. Same code again is refused before anything goes on-chain
+  await assert.rejects(call('POST', '/lots/accept', { receiver: pengepul.address, code: offer.code, receivedGrams: 4650 }), /already been used/);
+  const used = await call('GET', `/codes/${offer.code}`);
+  assert.equal(used.usable, false);
+  console.log('  ok  reused offer code refused:', used.reason);
+
+  // 7. Hand over to recycler with QR (lot + nonce) and trace it
+  const offer2 = await signAll(await call('POST', '/lots/offer', { holder: pengepul.address, lot: merged.lot, receiver: recycler.address }), [pengepul]);
+  const [, , lot, nonce] = offer2.qr.split(':');
+  await signAll(await call('POST', '/lots/accept', { receiver: recycler.address, lot, nonce, receivedGrams: 4600 }), [recycler]);
+
+  const tree = await call('GET', `/lots/${merged.lot}/trace`);
+  assert.equal(tree.holderName, 'PT Daur Ulang Semarang');
+  assert.equal(tree.parentLots.length, 2);
+  assert.ok(tree.parentLots.every(p => p.deposit?.bankName === 'Bank Sampah Mawar'));
+  assert.ok(!JSON.stringify(tree).includes('Ibu Sari'), 'trace must not leak resident names');
+  console.log('  ok  trace has 2 deposits, no personal names');
+  assert.deepEqual(tree.handovers.map(h => h.toName), ['Pengepul Jaya', 'PT Daur Ulang Semarang']);
+  console.log('  ok  trace lists both handovers with re-weighed grams', tree.handovers.map(h => h.grams));
+
+  // 8. Resident view: "where did my plastic go?"
+  const journey = await call('GET', `/lots/${r1.lot}/journey`);
+  assert.equal(journey.childLots[0].address, merged.lot);
+  assert.equal(journey.childLots[0].holderName, 'PT Daur Ulang Semarang');
+  console.log('  ok  journey from Ibu Sari\'s deposit ends at the recycler');
+
+  const html = await (await fetch(`${API}/t/${merged.code}`)).text();
+  assert.match(html, /Kedungmundu/);
+  assert.equal(tree.parentLots[0].origin.kecamatan, 'Tembalang');
+  console.log(`  ok  public trace page ${API}/t/${merged.code}`);
+
+  console.log('\nAll API checks passed.');
+};
+
+main().catch(e => {
+  console.error('\nFAILED:', e.message);
+  process.exitCode = 1;
+});

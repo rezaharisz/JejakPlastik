@@ -1,0 +1,18 @@
+[toolchain]
+anchor_version = "1.2.2"
+
+[features]
+resolution = true
+skip-lint = false
+
+[programs.devnet]
+jejak_plastik = "FdsC9rJL6rfsAZVPJqtzxXrcni4hXZhmGPs2nypyVh4T"
+
+[programs.localnet]
+jejak_plastik = "FdsC9rJL6rfsAZVPJqtzxXrcni4hXZhmGPs2nypyVh4T"
+
+[provider]
+cluster = "devnet"
+wallet = "~/.config/solana/id.json"
+
+[hooks]

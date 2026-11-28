@@ -1,0 +1,9 @@
+{
+  "trailingComma": "all",
+  "singleQuote": true,
+  "jsxSingleQuote": false,
+  "printWidth": 100,
+  "semi": true,
+  "bracketSameLine": true,
+  "arrowParens": "avoid"
+}

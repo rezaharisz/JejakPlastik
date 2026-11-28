@@ -1,0 +1,583 @@
+// JejakPlastik API: fee payer, off-chain data and public trace page.
+// NOTE (hackathon): requests are not authenticated. Every on-chain change still needs the
+// phone's own signature, but off-chain reads/writes trust the address in the request.
+import 'dotenv/config';
+import { serve } from '@hono/node-server';
+import { Hono } from 'hono';
+import { cors } from 'hono/cors';
+import { PublicKey } from '@solana/web3.js';
+import { createChain, newLotId, newNonce, lotPda } from './chain.js';
+import { adminKeypair, feePayerKeypair } from './keys.js';
+import { createActions, depositItems, httpError, priceOf } from './actions.js';
+import { db, now } from './db.js';
+import { activeOfferCode, findCode, lotCode, normalizeCode } from './codes.js';
+import { renderTracePage, pageLang, KELURAHAN } from './trace-page.js';
+import { renderLandingPage } from './landing-page.js';
+import { serveStatic } from '@hono/node-server/serve-static';
+import { fileURLToPath } from 'node:url';
+import { childrenOf, namesOf, packArea, resolvePath, unpackArea } from './regions.js';
+import { backupSalt, hasBackup, saveBackup, unlockBackup } from './backups.js';
+
+const rpcUrl = process.env.RPC_URL ?? 'https://api.devnet.solana.com';
+const port = Number(process.env.PORT ?? 8787);
+const chain = createChain({ rpcUrl, feePayer: feePayerKeypair() });
+const actions = createActions({ chain, admin: adminKeypair() });
+
+const ROLES = ['RESIDENT', 'BANK_SAMPAH', 'PENGEPUL', 'RECYCLER'];
+const MATERIALS = ['PET', 'HDPE', 'PP', 'LDPE', 'MIXED'];
+
+const app = new Hono();
+app.use('*', cors());
+
+app.onError((err, c) => {
+  const status = err.status ?? 500;
+  if (status === 500) console.error(err);
+  return c.json({ error: err.message }, status);
+});
+
+// --- helpers ---------------------------------------------------------------
+
+const isAddress = v => {
+  try {
+    return Boolean(v) && new PublicKey(v).toBase58() === v;
+  } catch {
+    return false;
+  }
+};
+const need = (cond, msg) => {
+  if (!cond) throw httpError(400, msg);
+};
+const body = async c => {
+  try {
+    return await c.req.json();
+  } catch {
+    throw httpError(400, 'Invalid JSON body');
+  }
+};
+const userRow = address => db.prepare('SELECT * FROM users WHERE address = ?').get(address);
+const userView = u =>
+  u && {
+    address: u.address,
+    role: u.role,
+    name: u.name,
+    orgName: u.org_name,
+    phone: u.phone,
+    regionCode: u.region_code,
+    street: streetOf(u),
+    area: areaOf(u),
+    onChain: Boolean(u.on_chain),
+    balanceRp: u.balance_rp,
+  };
+
+// Street address typed by the user. Private: never on-chain, never on the trace page.
+const streetOf = u => ({ line: u.address_line ?? null, rt: u.rt ?? null, rw: u.rw ?? null, postalCode: u.postal_code ?? null });
+const cleanStreet = s => {
+  const text = (v, max) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
+  const digits = (v, len) => (typeof v === 'string' && /^\d+$/.test(v.trim()) && v.trim().length <= len ? v.trim().padStart(3, '0') : null);
+  return {
+    line: text(s?.line, 200),
+    rt: digits(s?.rt, 3),
+    rw: digits(s?.rw, 3),
+    postalCode: typeof s?.postalCode === 'string' && /^\d{5}$/.test(s.postalCode.trim()) ? s.postalCode.trim() : null,
+  };
+};
+
+// Kelurahan names for a user: real region code, or the old demo codes 1..3.
+const areaOf = u =>
+  u.region_code ? namesOf(u.region_code) : { kelurahan: KELURAHAN[u.kelurahan_code] ?? null, kecamatan: null, kota: null, provinsi: null };
+
+/** Lot origin (on-chain u32) -> { code, kelurahan, kecamatan, kota } or legacy/mixed names. */
+const originOf = originArea => {
+  if (originArea === 'MIXED_AREA') return { code: null, kelurahan: 'Campuran' };
+  const code = unpackArea(originArea);
+  if (code) return { code, ...namesOf(code) };
+  return { code: null, kelurahan: KELURAHAN[originArea] ?? null };
+};
+
+const publicName = address => {
+  const u = userRow(address);
+  return u ? (u.org_name ?? (u.role === 'RESIDENT' ? 'Nasabah' : u.name)) : null;
+};
+const withNames = lot =>
+  lot && {
+    ...lot,
+    code: lotCode(lot.address),
+    holderName: publicName(lot.holder),
+    offeredToName: lot.offeredTo ? publicName(lot.offeredTo) : null,
+    origin: originOf(lot.originArea),
+    originAreaName: originOf(lot.originArea).kelurahan,
+    offerCode: lot.status === 'OFFERED' ? (activeOfferCode(lot.address)?.code ?? null) : null,
+    recycled: lot.status === 'RECYCLED' ? recycledInfo(lot.address) : null,
+  };
+
+const recycledInfo = address => {
+  const r = db.prepare('SELECT tx, created_at FROM recycled WHERE lot = ?').get(address);
+  return r ? { tx: r.tx, at: r.created_at } : { tx: null, at: null };
+};
+
+const requireLot = async (address, holder) => {
+  need(isAddress(address), 'Invalid lot address');
+  const lot = await chain.fetchLot(address);
+  if (!lot) throw httpError(404, 'Lot not found');
+  if (holder && lot.holder !== holder) throw httpError(403, 'Only the current holder can do this.');
+  return lot;
+};
+
+// --- health & reference data ----------------------------------------------
+
+// Public addresses only (also in the README), so a deploy can be checked for the right keys.
+const feePayerAddress = feePayerKeypair().publicKey.toBase58();
+const adminAddress = adminKeypair().publicKey.toBase58();
+app.get('/health', async c =>
+  c.json({
+    ok: true,
+    cluster: rpcUrl.includes('devnet') ? 'devnet' : rpcUrl.includes('127.0.0.1') ? 'localnet' : 'custom',
+    feePayer: feePayerAddress,
+    admin: adminAddress,
+  }),
+);
+
+app.get('/prices', c => c.json(db.prepare('SELECT material, rp_per_kg AS rpPerKg FROM prices').all()));
+
+// Regions: ?parent= '' (provinces), '33' (kab/kota), '33.74' (kecamatan), '33.74.01' (kelurahan/desa)
+app.get('/regions', async c => c.json(await childrenOf(c.req.query('parent') ?? '')));
+app.get('/regions/path/:code', async c => c.json(await resolvePath(c.req.param('code'))));
+
+// --- users -----------------------------------------------------------------
+
+app.post('/users', async c => {
+  const b = await body(c);
+  need(isAddress(b.address), 'Invalid address');
+  need(ROLES.includes(b.role), 'Invalid role');
+  need(typeof b.name === 'string' && b.name.trim(), 'Name is required');
+  need(typeof b.phone === 'string' && b.phone.trim(), 'Phone is required');
+  need(typeof b.regionCode === 'string', 'Choose a kelurahan');
+  const street = cleanStreet(b.street);
+  need(street.line, 'Address is required');
+  const path = await resolvePath(b.regionCode);
+  need(path.length === 4, 'Choose a kelurahan');
+  const areaCode = packArea(b.regionCode);
+
+  const existing = userRow(b.address);
+  if (existing && existing.role !== b.role) throw httpError(409, 'This wallet is already registered with another role');
+  db.prepare(
+    `INSERT INTO users (address, role, name, org_name, phone, kelurahan_code, region_code, address_line, rt, rw, postal_code, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(address) DO UPDATE SET name = excluded.name, org_name = excluded.org_name,
+       phone = excluded.phone, kelurahan_code = excluded.kelurahan_code, region_code = excluded.region_code,
+       address_line = excluded.address_line, rt = excluded.rt, rw = excluded.rw, postal_code = excluded.postal_code`,
+  ).run(b.address, b.role, b.name.trim(), b.orgName?.trim() || null, b.phone.trim(), areaCode, b.regionCode, street.line, street.rt, street.rw, street.postalCode, now());
+
+  // Businesses also need an on-chain Participant; the phone signs, the server co-signs as admin.
+  let action = null;
+  if (b.role !== 'RESIDENT') {
+    const onChain = await chain.fetchParticipant(b.address);
+    if (onChain) db.prepare('UPDATE users SET on_chain = 1 WHERE address = ?').run(b.address);
+    else action = await actions.create('REGISTER', { authority: b.address, role: b.role, areaCode }, b.address);
+  }
+  return c.json({ user: userView(userRow(b.address)), action });
+});
+
+app.get('/users/:address', c => {
+  const u = userRow(c.req.param('address'));
+  if (!u) throw httpError(404, 'User not found');
+  return c.json(userView(u));
+});
+
+app.get('/participants', c => {
+  const role = c.req.query('role');
+  const rows = role
+    ? db.prepare('SELECT * FROM users WHERE role = ? AND on_chain = 1 ORDER BY org_name').all(role)
+    : db.prepare("SELECT * FROM users WHERE role != 'RESIDENT' AND on_chain = 1 ORDER BY org_name").all();
+  return c.json(rows.map(u => ({ address: u.address, role: u.role, orgName: u.org_name, regionCode: u.region_code, area: areaOf(u), street: streetOf(u) })));
+});
+
+// --- PIN sign-in (see backups.js) -------------------------------------------
+
+app.post('/backups', async c => {
+  const b = await body(c);
+  need(isAddress(b.address), 'Invalid address');
+  return c.json(saveBackup(b));
+});
+
+app.get('/backups/salt', c => c.json(backupSalt(c.req.query('phone'))));
+
+app.get('/backups/status/:address', c => c.json({ hasBackup: hasBackup(c.req.param('address')) }));
+
+app.post('/backups/unlock', async c => {
+  try {
+    return c.json(unlockBackup(await body(c)));
+  } catch (e) {
+    if (e.status === 401 || e.status === 429) {
+      return c.json({ error: e.message, attemptsLeft: e.attemptsLeft ?? 0, retryAt: e.retryAt ?? null }, e.status);
+    }
+    throw e;
+  }
+});
+
+// --- deposits --------------------------------------------------------------
+
+// Body: { bank, resident, residentHasPhone, items: [{ material, grams }] } with one entry per
+// plastic type (max one of each). The older { material, grams } body still works.
+app.post('/deposits', async c => {
+  const b = await body(c);
+  need(isAddress(b.bank) && isAddress(b.resident), 'Invalid address');
+  const items = Array.isArray(b.items) ? b.items : [{ material: b.material, grams: b.grams }];
+  need(items.length >= 1 && items.length <= MATERIALS.length, `A deposit has 1 to ${MATERIALS.length} plastic types`);
+  items.forEach(i => {
+    need(MATERIALS.includes(i?.material), 'Invalid material');
+    need(Number.isInteger(i.grams) && i.grams > 0, 'Weight must be a positive number of grams');
+  });
+  need(new Set(items.map(i => i.material)).size === items.length, 'Each plastic type only once per deposit');
+  const bank = userRow(b.bank);
+  need(bank?.role === 'BANK_SAMPAH' && bank.on_chain, 'Bank sampah is not registered');
+  const resident = userRow(b.resident);
+  need(resident?.role === 'RESIDENT', 'Resident is not registered');
+
+  // residentHasPhone=false: printed member card, operator confirms on the resident's behalf.
+  const residentSigns = b.residentHasPhone !== false;
+  const params = {
+    bank: b.bank,
+    resident: b.resident,
+    residentSigns,
+    items: items.map(i => ({ lotId: newLotId().toString('hex'), material: i.material, grams: i.grams })),
+  };
+  const action = await actions.create('DEPOSIT', params, b.bank, { waitForResident: residentSigns });
+  return c.json(withDepositInfo(action));
+});
+
+// Adds what the resident's confirm screen shows: bank name, each item's estimate and the total.
+const withDepositInfo = action => {
+  if (!action || action.kind !== 'DEPOSIT') return action;
+  const items = depositItems(action.params).map(i => {
+    const rpPerKg = priceOf(i.material);
+    return { material: i.material, grams: i.grams, rpPerKg, estimatedRp: Math.round((i.grams / 1000) * rpPerKg) };
+  });
+  return {
+    ...action,
+    bankName: publicName(action.params.bank),
+    items,
+    estimatedRp: items.reduce((sum, i) => sum + i.estimatedRp, 0),
+  };
+};
+
+app.get('/residents/:address/pending', c => c.json(actions.pendingDepositsFor(c.req.param('address')).map(withDepositInfo)));
+
+app.get('/residents/:address/deposits', async c => {
+  const rows = db.prepare('SELECT * FROM deposits WHERE resident = ? ORDER BY created_at DESC LIMIT 50').all(c.req.param('address'));
+  return c.json(
+    rows.map(d => ({
+      lot: d.lot,
+      code: lotCode(d.lot),
+      bankName: publicName(d.bank),
+      material: d.material,
+      grams: d.grams,
+      amountRp: d.amount_rp,
+      confirmedBy: d.confirmed_by,
+      tx: d.tx,
+      createdAt: d.created_at,
+    })),
+  );
+});
+
+app.get('/banks/:address/deposits', c => {
+  // ?since=<unix seconds> (default: last 24 h; 0 = everything, newest 300 rows).
+  const since = Number(c.req.query('since') ?? now() - 24 * 3600);
+  const rows = db
+    .prepare('SELECT * FROM deposits WHERE bank = ? AND created_at >= ? ORDER BY created_at DESC, rowid ASC LIMIT 300')
+    .all(c.req.param('address'), since);
+  // One row per plastic type; rows from the same deposit share `tx`.
+  return c.json(
+    rows.map(d => ({
+      lot: d.lot,
+      code: lotCode(d.lot),
+      residentName: userRow(d.resident)?.name,
+      material: d.material,
+      grams: d.grams,
+      rpPerKg: d.rp_per_kg,
+      amountRp: d.amount_rp,
+      confirmedBy: d.confirmed_by,
+      tx: d.tx,
+      createdAt: d.created_at,
+    })),
+  );
+});
+
+// Handovers a pengepul/recycler (or bank sampah) received or handed over, newest first.
+// ?since=<unix seconds> (default 0 = everything, newest 300 rows).
+app.get('/participants/:address/handovers', async c => {
+  const address = c.req.param('address');
+  const since = Number(c.req.query('since') ?? 0);
+  const rows = db
+    .prepare(
+      `SELECT * FROM handovers WHERE (from_addr = ? OR to_addr = ?) AND created_at >= ?
+       ORDER BY created_at DESC, id DESC LIMIT 300`,
+    )
+    .all(address, address, since);
+  // Rows saved before the material column existed: read it from the Lot once and keep it.
+  const fill = db.prepare('UPDATE handovers SET material = ? WHERE lot = ? AND material IS NULL');
+  for (const lotAddress of new Set(rows.filter(r => !r.material).map(r => r.lot))) {
+    const lot = await chain.fetchLot(lotAddress).catch(() => null);
+    if (!lot) continue;
+    fill.run(lot.material, lotAddress);
+    rows.filter(r => r.lot === lotAddress).forEach(r => (r.material = lot.material));
+  }
+  return c.json(
+    rows.map(h => {
+      const incoming = h.to_addr === address;
+      return {
+        id: h.id,
+        lot: h.lot,
+        code: lotCode(h.lot),
+        direction: incoming ? 'in' : 'out',
+        counterpartName: publicName(incoming ? h.from_addr : h.to_addr),
+        material: h.material,
+        grams: h.grams,
+        declaredGrams: h.declared_grams,
+        tx: h.tx,
+        createdAt: h.created_at,
+      };
+    }),
+  );
+});
+
+// --- actions (signing) -----------------------------------------------------
+
+app.get('/actions/:id', c => {
+  const a = actions.get(c.req.param('id'));
+  if (!a) throw httpError(404, 'Action not found');
+  return c.json(withDepositInfo(a));
+});
+
+app.post('/actions/:id/confirm', async c => {
+  const { address } = await body(c);
+  const a = actions.raw(c.req.param('id'));
+  if (!a) throw httpError(404, 'Action not found');
+  need(a.status === 'AWAITING_RESIDENT', `Action is ${a.status}`);
+  need(a.params.resident === address, 'This deposit is not for you');
+  return c.json(withDepositInfo(actions.get((await actions.build(a.id)).id)));
+});
+
+app.post('/actions/:id/reject', async c => {
+  const { address } = await body(c);
+  const a = actions.raw(c.req.param('id'));
+  if (!a) throw httpError(404, 'Action not found');
+  need([a.params.resident, a.createdBy].includes(address), 'Not allowed');
+  need(['AWAITING_RESIDENT', 'AWAITING_SIGNATURES'].includes(a.status), `Action is ${a.status}`);
+  actions.reject(a.id);
+  return c.json(actions.get(a.id));
+});
+
+app.post('/actions/:id/sign', async c => {
+  const { address, signature } = await body(c);
+  need(isAddress(address) && typeof signature === 'string', 'address and signature are required');
+  return c.json(withDepositInfo(await actions.sign(c.req.param('id'), address, signature)));
+});
+
+// --- lots ------------------------------------------------------------------
+
+app.get('/holders/:address/lots', async c => {
+  const lots = await chain.lotsByHolder(c.req.param('address'));
+  // Recycled Lots stay in the recycler's list (locked, shown last) as a record of finished work.
+  const order = l => (l.status === 'RECYCLED' ? 1 : 0);
+  const live = lots.filter(l => ['ACTIVE', 'OFFERED', 'FLAGGED', 'RECYCLED'].includes(l.status));
+  return c.json(live.sort((a, b) => order(a) - order(b) || b.createdAt - a.createdAt).map(withNames));
+});
+
+app.get('/receivers/:address/offers', async c => c.json((await chain.offersTo(c.req.param('address'))).map(withNames)));
+
+// Who may receive a Lot from whom. Plastic only moves forward: a recycler is the last step.
+// (Checked here, not in the Solana program: changing the program needs a redeploy.)
+const HANDOVER_TO = {
+  BANK_SAMPAH: ['PENGEPUL', 'RECYCLER'],
+  PENGEPUL: ['PENGEPUL', 'RECYCLER'],
+  RECYCLER: [],
+};
+
+app.post('/lots/offer', async c => {
+  const b = await body(c);
+  await requireLot(b.lot, b.holder);
+  const receiver = isAddress(b.receiver) ? userRow(b.receiver) : null;
+  need(receiver?.on_chain, 'Receiver is not registered');
+  const allowed = HANDOVER_TO[userRow(b.holder)?.role] ?? [];
+  need(allowed.length > 0, 'A recycler is the last step. This Lot cannot be handed over.');
+  need(allowed.includes(receiver.role), 'Plastic only moves forward: hand over to a pengepul or a recycler.');
+  return c.json(await actions.create('OFFER', { lot: b.lot, holder: b.holder, receiver: b.receiver, nonce: newNonce().toString() }, b.holder));
+});
+
+app.post('/lots/recycle', async c => {
+  const b = await body(c);
+  const lot = await requireLot(b.lot, b.holder);
+  need(userRow(b.holder)?.role === 'RECYCLER', 'Only a recycler can mark a Lot as recycled.');
+  need(lot.status === 'ACTIVE', lot.status === 'RECYCLED' ? 'This Lot is already recycled.' : 'Only an active Lot can be marked as recycled.');
+  return c.json(await actions.create('RECYCLE', { lot: b.lot, holder: b.holder, grams: lot.weightGrams }, b.holder));
+});
+
+app.post('/lots/cancel', async c => {
+  const b = await body(c);
+  await requireLot(b.lot, b.holder);
+  return c.json(await actions.create('CANCEL', { lot: b.lot, holder: b.holder, nonce: newNonce().toString() }, b.holder));
+});
+
+app.post('/lots/accept', async c => {
+  const b = await body(c);
+  need(isAddress(b.receiver), 'Invalid receiver');
+  need(Number.isInteger(b.receivedGrams) && b.receivedGrams > 0, 'Enter the weight you measured');
+  let { lot, nonce } = b;
+  if (b.code) {
+    const row = findCode(normalizeCode(b.code));
+    need(row?.kind === 'OFFER', 'Unknown handover code');
+    need(row.active, 'This code has already been used.');
+    ({ lot, nonce } = row);
+  }
+  const onChain = await requireLot(lot);
+  need(onChain.status === 'OFFERED' && onChain.nonce === String(nonce), 'This code has already been used.');
+  need(onChain.offeredTo === b.receiver, 'This Lot was not offered to you.');
+  return c.json(
+    await actions.create(
+      'ACCEPT',
+      { lot, from: onChain.holder, receiver: b.receiver, nonce: String(nonce), receivedGrams: b.receivedGrams, declaredGrams: onChain.weightGrams },
+      b.receiver,
+    ),
+  );
+});
+
+app.post('/lots/resolve', async c => {
+  const b = await body(c);
+  const lot = await requireLot(b.lot, b.holder);
+  need(lot.status === 'FLAGGED', 'Lot is not flagged');
+  return c.json(
+    await actions.create(
+      'RESOLVE',
+      {
+        lot: b.lot,
+        holder: b.holder,
+        agree: Boolean(b.agree),
+        to: lot.offeredTo,
+        grams: lot.pendingGrams,
+        material: lot.material,
+        declaredGrams: lot.weightGrams,
+        nonce: newNonce().toString(),
+      },
+      b.holder,
+    ),
+  );
+});
+
+app.post('/lots/merge', async c => {
+  const b = await body(c);
+  need(Array.isArray(b.lots) && b.lots.length >= 2 && b.lots.length <= 10, 'Choose 2 to 10 Lots');
+  const lots = await Promise.all(b.lots.map(l => requireLot(l, b.holder)));
+  need(lots.every(l => l.status === 'ACTIVE'), 'All Lots must be active');
+  return c.json(await actions.create('MERGE', { lotId: newLotId().toString('hex'), holder: b.holder, inputs: b.lots }, b.holder));
+});
+
+app.post('/lots/split', async c => {
+  const b = await body(c);
+  const lot = await requireLot(b.lot, b.holder);
+  need(Number.isInteger(b.gramsA) && Number.isInteger(b.gramsB) && b.gramsA > 0 && b.gramsB > 0, 'Enter both weights');
+  need(b.gramsA + b.gramsB <= lot.weightGrams, 'Split parts weigh more than the original.');
+  return c.json(
+    await actions.create(
+      'SPLIT',
+      { source: b.lot, holder: b.holder, lotAId: newLotId().toString('hex'), lotBId: newLotId().toString('hex'), gramsA: b.gramsA, gramsB: b.gramsB },
+      b.holder,
+    ),
+  );
+});
+
+app.get('/codes/:code', async c => {
+  const code = normalizeCode(c.req.param('code'));
+  const row = code && findCode(code);
+  if (!row) throw httpError(404, 'Unknown code');
+  const lot = await chain.fetchLot(row.lot);
+  // An offer code is usable only while the Lot is still OFFERED with the same nonce.
+  const usable = row.kind === 'OFFER' ? Boolean(row.active && lot?.status === 'OFFERED' && lot.nonce === row.nonce) : true;
+  let reason = null;
+  if (!usable) {
+    reason = lot?.status === 'MERGED' ? `Already merged into ${lotCode(lot.children[0])}` : lot?.status === 'SPLIT' ? 'Already split' : 'This code has already been used.';
+  }
+  return c.json({ code: row.code, kind: row.kind, lot: row.lot, nonce: row.nonce, receiver: row.receiver, usable, reason, lotData: withNames(lot) });
+});
+
+app.get('/lots/:address', async c => c.json(withNames(await requireLot(c.req.param('address')))));
+
+const handoversOf = lot =>
+  db
+    .prepare('SELECT from_addr, to_addr, grams, tx, created_at FROM handovers WHERE lot = ? ORDER BY id')
+    .all(lot)
+    .map(h => ({ fromName: publicName(h.from_addr), toName: publicName(h.to_addr), grams: h.grams, tx: h.tx, createdAt: h.created_at }));
+
+const enrichTree = node =>
+  node && {
+    ...withNames(node),
+    deposit: node.parents.length === 0 ? depositPublic(node.address) : null,
+    handovers: handoversOf(node.address),
+    parentLots: (node.parentLots ?? []).map(enrichTree),
+  };
+
+// Forward view for residents: what became of my deposit.
+const enrichJourney = node =>
+  node && {
+    ...withNames(node),
+    handovers: handoversOf(node.address),
+    childLots: (node.childLots ?? []).map(enrichJourney),
+  };
+
+app.get('/lots/:address/journey', async c => {
+  await requireLot(c.req.param('address'));
+  return c.json(enrichJourney(await chain.followLot(c.req.param('address'))));
+});
+const depositPublic = lot => {
+  const d = db.prepare('SELECT bank, created_at, confirmed_by, tx FROM deposits WHERE lot = ?').get(lot);
+  return d ? { bankName: publicName(d.bank), createdAt: d.created_at, confirmedBy: d.confirmed_by, tx: d.tx } : null;
+};
+
+app.get('/lots/:address/trace', async c => {
+  await requireLot(c.req.param('address'));
+  return c.json(enrichTree(await chain.traceLot(c.req.param('address'))));
+});
+
+// --- public ----------------------------------------------------------------
+
+const kelurahanStats = () =>
+  db
+    .prepare(
+      `SELECT COALESCE(u.region_code, u.kelurahan_code) AS code, u.region_code, u.kelurahan_code, d.material,
+              SUM(d.grams) AS grams, COUNT(*) AS deposits
+       FROM deposits d JOIN users u ON u.address = d.bank GROUP BY 1, d.material`,
+    )
+    .all()
+    .map(r => {
+      const area = areaOf(r);
+      return { code: r.code, material: r.material, grams: r.grams, deposits: r.deposits, name: area.kelurahan, kecamatan: area.kecamatan };
+    });
+
+app.get('/stats/kelurahan', c => c.json(kelurahanStats()));
+
+// Public page language: ?lang=id|en (the app passes it), else the browser's language.
+const langOf = c => pageLang(c.req.query('lang'), c.req.header('accept-language'));
+
+app.get('/t/:code', async c => {
+  const lang = langOf(c);
+  const code = normalizeCode(c.req.param('code'));
+  const row = code && findCode(code);
+  if (!row) return c.html(renderTracePage({ code: c.req.param('code'), tree: null, lang }), 404);
+  const tree = enrichTree(await chain.traceLot(row.lot));
+  return c.html(renderTracePage({ code, tree, lang }));
+});
+
+// Start page (no code). '/t/' too, so an empty code or a hand-typed link never ends in a 404.
+const startPage = c => c.html(renderTracePage({ code: '', tree: null, stats: kelurahanStats(), lang: langOf(c) }));
+app.get('/t', startPage);
+app.get('/t/', startPage);
+app.get('/', c => c.html(renderLandingPage({ stats: kelurahanStats(), lang: langOf(c) })));
+// Landing page files: screenshots (public/screens/) and the APK (public/jejakplastik.apk).
+app.use('/screens/*', serveStatic({ root: fileURLToPath(new URL('../public/', import.meta.url)) }));
+app.use('/jejakplastik.apk', serveStatic({ root: fileURLToPath(new URL('../public/', import.meta.url)) }));
+
+serve({ fetch: app.fetch, port, hostname: '0.0.0.0' }, info => {
+  console.log(`JejakPlastik API on http://localhost:${info.port}  (RPC ${rpcUrl.replace(/api-key=[^&]+/, 'api-key=***')})`);
+});
+
+export { app, lotPda };
