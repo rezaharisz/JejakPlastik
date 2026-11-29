@@ -35,7 +35,7 @@ module.exports = {
     name: flavor.name,
     slug: 'jejakplastik',
     scheme: flavor.scheme,
-    version: '0.1.0',
+    version: '1.0.0',
     orientation: 'portrait',
     icon: flavor.icon,
     userInterfaceStyle: 'light',
