@@ -87,7 +87,7 @@ const STRINGS = {
     kelurahan: 'Kelurahan',
     total: 'Total',
     deposits: 'Deposits',
-    note: 'Weight, plastic type, kelurahan and every handover are stored on Solana (devnet) and can't be edited afterwards by anyone. To keep the weight honest, the receiver re-weighs the plastic at every handover, and differences over 3% are flagged. Names and personal data are not stored on the blockchain.',
+    note: 'Weight, plastic type, kelurahan and every handover are stored on Solana (devnet) and can\'t be edited afterwards by anyone. To keep the weight honest, the receiver re-weighs the plastic at every handover, and differences over 3% are flagged. Names and personal data are not stored on the blockchain.',
     material: {
       PET: 'Clear bottles',
       HDPE: 'Thick bottles',

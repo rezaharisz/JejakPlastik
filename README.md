@@ -15,7 +15,7 @@ Residents and operators never hold SOL or see a wallet: the server pays every fe
 | --- | --- |
 | Live demo | https://jejakplastik-production.up.railway.app (landing page; public trace page at [`/t`](https://jejakplastik-production.up.railway.app/t)) |
 | Demo video | _TODO: video link_ (under 3 minutes) |
-| Android APK | [Download from Google Drive](https://drive.google.com/file/d/1B4Tg6aUO1lQ8W-_dRHqDfTDCuY1Nmvux/view?usp=sharing) (sideload; allow installing unknown apps) |
+| Android APK | [Download from Google Drive](https://drive.google.com/file/d/1jBi4c_9vrVHXvaVAQwRFh6R8eLEZim-a/view?usp=sharing) (sideload; allow installing unknown apps) |
 | Network | Solana **devnet** |
 
 ## Devnet deployment
