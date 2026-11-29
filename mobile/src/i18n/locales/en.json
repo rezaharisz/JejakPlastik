@@ -182,7 +182,7 @@
     "recycledTitle": "Lot recycled",
     "recycledDesc": "{{code}} is now marked as recycled.",
     "recycledBy": "Recycled by {{name}}",
-    "recycledLocked": "Final step. Locked on Solana: this Lot can no longer be changed.",
+    "recycledLocked": "This Lot is recorded on Solana and can no longer be changed.",
     "chooseReceiver": "Hand over to whom?",
     "noReceivers": "No one to hand over to yet",
     "noReceiversDesc": "No {{roles}} has signed up yet. Ask them to install JejakPlastik and sign up, then try again.",
@@ -258,7 +258,7 @@
     "mergedFrom": "Merged from {{count}} Lots",
     "mergedInto": "Merged into",
     "splitInto": "Split into {{count}}",
-    "honestNote": "Weight, plastic type, kelurahan and every handover are recorded on Solana and cannot be changed quietly. The blockchain does not prove a scale is honest, which is why the receiver re-weighs at every handover.",
+    "honestNote": "Weight, plastic type, kelurahan and every handover are recorded on Solana and can't be edited afterwards. To keep the weight honest, the receiver re-weighs the plastic at every handover.",
     "openPublicPage": "Open public page"
   },
   "auth": {

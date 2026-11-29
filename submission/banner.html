@@ -1,0 +1,63 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body { width:1500px; height:500px; overflow:hidden; }
+  body {
+    font-family: "Segoe UI Variable Display", "Segoe UI", Arial, sans-serif;
+    color:#fff;
+    background: linear-gradient(125deg, #26985F 0%, #1E7F55 45%, #0F3D2A 100%);
+    position:relative;
+  }
+  /* faint dotted trail across the background */
+  .bgtrail { position:absolute; inset:0; }
+  .wrap { position:absolute; inset:0; display:flex; align-items:center; padding:0 90px 0 80px; gap:64px; }
+  .mark { flex:none; width:300px; height:300px; border-radius:68px; background:rgba(255,255,255,.08);
+          box-shadow: inset 0 0 0 2px rgba(255,255,255,.12); display:grid; place-items:center; }
+  .mark svg { width:250px; height:250px; }
+  .text { flex:1; }
+  .badge { display:inline-flex; align-items:center; gap:10px; font-size:20px; font-weight:600; letter-spacing:.3px;
+           background:rgba(0,0,0,.22); padding:8px 18px; border-radius:999px; margin-bottom:22px; }
+  .badge i { width:10px; height:10px; border-radius:50%; background:#F2B705; display:block; }
+  h1 { font-size:104px; font-weight:800; letter-spacing:-2px; line-height:1; }
+  h1 span { color:#F2B705; }
+  .tag { font-size:36px; font-weight:600; margin-top:16px; opacity:.96; }
+  .flow { display:flex; align-items:center; margin-top:38px; }
+  .step { font-size:22px; font-weight:700; background:#fff; color:#0F3D2A; padding:10px 20px; border-radius:14px; white-space:nowrap; }
+  .step.last { background:#F2B705; color:#0F3D2A; }
+  .dots { flex:none; width:58px; height:6px;
+          background-image: radial-gradient(circle, rgba(255,255,255,.9) 3px, transparent 3.5px);
+          background-size:14px 6px; background-repeat:repeat-x; background-position:center; margin:0 6px; }
+</style></head>
+<body>
+<svg class="bgtrail" viewBox="0 0 1500 500" preserveAspectRatio="none">
+  <path d="M1580 40 C1380 90 1420 260 1260 300 C1100 340 1060 520 900 560" fill="none" stroke="rgba(255,255,255,.07)"
+        stroke-width="18" stroke-linecap="round" stroke-dasharray="0.1 40"/>
+  <circle cx="1440" cy="440" r="160" fill="rgba(255,255,255,.035)"/>
+  <circle cx="1440" cy="440" r="90" fill="rgba(255,255,255,.035)"/>
+</svg>
+<div class="wrap">
+  <div class="mark">
+    <svg viewBox="122 120 780 780">
+      <rect x="452" y="120" width="120" height="70" rx="18" fill="#fff"/>
+      <rect x="436" y="200" width="152" height="24" rx="12" fill="#fff"/>
+      <path d="M470 222 H554 V262 C554 300 680 318 680 400 V520 C680 548 662 560 662 590 C662 620 680 632 680 660 V836 Q680 900 616 900 H408 Q344 900 344 836 V660 C344 632 362 620 362 590 C362 560 344 548 344 520 V400 C344 318 470 300 470 262 Z" fill="#fff"/>
+      <rect x="425" y="444" width="16" height="72" rx="8" fill="#D8E8E0"/>
+      <path d="M420 822 C420 752 604 772 604 702 C604 612 512 572 512 452" fill="none" stroke="#1E7F55" stroke-width="24" stroke-linecap="round" stroke-dasharray="0.1 44" stroke-dashoffset="-42"/>
+      <circle cx="420" cy="822" r="34" fill="#1E7F55"/><circle cx="604" cy="702" r="34" fill="#1E7F55"/>
+      <circle cx="512" cy="446" r="54" fill="#F2B705" stroke="#1E7F55" stroke-width="16"/>
+    </svg>
+  </div>
+  <div class="text">
+    <div class="badge"><i></i>Built on Solana</div>
+    <h1>Jejak<span>Plastik</span></h1>
+    <div class="tag">Every kilo of plastic leaves a trace.</div>
+    <div class="flow">
+      <div class="step">Resident</div><div class="dots"></div>
+      <div class="step">Bank sampah</div><div class="dots"></div>
+      <div class="step">Collector</div><div class="dots"></div>
+      <div class="step last">Recycler</div>
+    </div>
+  </div>
+</div>
+</body></html>

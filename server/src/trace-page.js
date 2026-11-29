@@ -46,7 +46,7 @@ const STRINGS = {
     kelurahan: 'Kelurahan',
     total: 'Total',
     deposits: 'Setoran',
-    note: 'Catatan berat, jenis plastik, kelurahan dan setiap serah terima disimpan di Solana (devnet) dan tidak bisa diubah diam-diam oleh siapa pun. Blockchain tidak membuktikan timbangan jujur: penerima menimbang ulang di setiap serah terima, dan selisih lebih dari 3% ditandai. Nama dan data pribadi tidak disimpan di blockchain.',
+    note: 'Catatan berat, jenis plastik, kelurahan dan setiap serah terima disimpan di Solana (devnet) dan tidak bisa diubah oleh siapa pun. Agar beratnya jujur, penerima menimbang ulang plastik di setiap serah terima, dan selisih lebih dari 3% ditandai. Nama dan data pribadi tidak disimpan di blockchain.',
     material: {
       PET: 'Botol bening',
       HDPE: 'Botol tebal',
@@ -87,7 +87,7 @@ const STRINGS = {
     kelurahan: 'Kelurahan',
     total: 'Total',
     deposits: 'Deposits',
-    note: 'Weight, plastic type, kelurahan and every handover are stored on Solana (devnet) and cannot be changed quietly by anyone. The blockchain does not prove a scale is honest: the receiver re-weighs at every handover, and differences over 3% are flagged. Names and personal data are not stored on the blockchain.',
+    note: 'Weight, plastic type, kelurahan and every handover are stored on Solana (devnet) and can't be edited afterwards by anyone. To keep the weight honest, the receiver re-weighs the plastic at every handover, and differences over 3% are flagged. Names and personal data are not stored on the blockchain.',
     material: {
       PET: 'Clear bottles',
       HDPE: 'Thick bottles',

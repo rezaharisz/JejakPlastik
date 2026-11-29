@@ -182,7 +182,7 @@
     "recycledTitle": "Lot didaur ulang",
     "recycledDesc": "{{code}} sekarang tercatat sudah didaur ulang.",
     "recycledBy": "Didaur ulang oleh {{name}}",
-    "recycledLocked": "Tahap akhir. Terkunci di Solana: Lot ini tidak bisa diubah lagi.",
+    "recycledLocked": "Lot ini sudah tercatat di Solana dan tidak bisa diubah lagi.",
     "chooseReceiver": "Serahkan ke siapa?",
     "noReceivers": "Belum ada penerima",
     "noReceiversDesc": "Belum ada {{roles}} yang mendaftar. Minta mereka memasang JejakPlastik dan mendaftar, lalu coba lagi.",
@@ -258,7 +258,7 @@
     "mergedFrom": "Gabungan dari {{count}} Lot",
     "mergedInto": "Digabung ke",
     "splitInto": "Dipecah menjadi {{count}}",
-    "honestNote": "Berat, jenis plastik, kelurahan dan setiap serah terima tercatat di Solana dan tidak bisa diubah diam-diam. Blockchain tidak membuktikan timbangan jujur: karena itu penerima menimbang ulang di setiap serah terima.",
+    "honestNote": "Berat, jenis plastik, kelurahan dan setiap serah terima tercatat di Solana dan tidak bisa diubah. Agar beratnya jujur, penerima menimbang ulang plastik di setiap serah terima.",
     "openPublicPage": "Buka halaman publik"
   },
   "auth": {
