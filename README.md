@@ -139,7 +139,7 @@ npm start                         # http://localhost:8787
 Keys in `server/data/` are git-ignored. Check it runs: `http://localhost:8787/health`, the landing
 page at `http://localhost:8787/` and the public trace page at `http://localhost:8787/t`.
 
-Landing page extras (optional): set `APK_URL`, `VIDEO_URL` and `REPO_URL` in `.env`, or drop the
+Landing page extras (optional): set `APK_URL` in `.env`, or drop the
 release APK at `server/public/jejakplastik.apk` (git-ignored). Screenshots placed in
 `server/public/screens/` (png/jpg/webp, shown in file-name order) appear in an "App" section.
 

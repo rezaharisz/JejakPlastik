@@ -1,6 +1,6 @@
 // Landing page at '/': what JejakPlastik is, how it works, APK download, "Track a Lot" box.
 // Indonesian and English like the trace page (same pageLang rules). Links come from .env:
-// APK_URL, VIDEO_URL, REPO_URL. Without APK_URL, server/public/jejakplastik.apk is used if it exists.
+// APK_URL. Without it, server/public/jejakplastik.apk is used if it exists.
 // Screenshots: any .png/.jpg/.webp in server/public/screens/, shown in file-name order.
 import { existsSync, readdirSync } from 'node:fs';
 import { LANGS } from './trace-page.js';
@@ -19,7 +19,6 @@ const STRINGS = {
     download: 'Unduh APK Android',
     downloadSoon: 'APK segera tersedia',
     trackCta: 'Lacak Lot',
-    watch: 'Tonton demo',
     numbersTitle: 'Sejauh ini',
     kgCollected: 'plastik tercatat',
     deposits: 'setoran',
@@ -52,8 +51,6 @@ const STRINGS = {
     chainText:
       'Program Anchor (Rust) menyimpan Peserta dan Lot: jenis plastik, berat, kelurahan asal, pemegang saat ini, serta Lot induk setelah digabung atau dipecah.',
     programLabel: 'Alamat program (devnet)',
-    source: 'Kode sumber',
-    footer: 'Dibuat untuk Semarang.',
   },
   en: {
     locale: 'en-GB',
@@ -65,7 +62,6 @@ const STRINGS = {
     download: 'Download Android APK',
     downloadSoon: 'APK coming soon',
     trackCta: 'Track a Lot',
-    watch: 'Watch the demo',
     numbersTitle: 'So far',
     kgCollected: 'of plastic recorded',
     deposits: 'deposits',
@@ -98,8 +94,6 @@ const STRINGS = {
     chainText:
       'An Anchor (Rust) program stores Participants and Lots: plastic type, weight, kelurahan of origin, current holder, and parent Lots after a merge or split.',
     programLabel: 'Program address (devnet)',
-    source: 'Source code',
-    footer: 'Made for Semarang.',
   },
 };
 
@@ -137,8 +131,6 @@ export const renderLandingPage = ({ stats = [], lang = 'id' }) => {
   const l = LANGS.includes(lang) ? lang : 'id';
   const s = STRINGS[l];
   const apk = apkHref();
-  const video = process.env.VIDEO_URL ?? '';
-  const repo = process.env.REPO_URL ?? '';
   const shots = screenshots();
 
   const grams = stats.reduce((sum, r) => sum + r.grams, 0);
@@ -250,7 +242,6 @@ export const renderLandingPage = ({ stats = [], lang = 'id' }) => {
             : `<span class="btn primary disabled" aria-disabled="true">${esc(s.downloadSoon)}</span>`
         }
         <a class="btn ghost" href="#track">${esc(s.trackCta)}</a>
-        ${video ? `<a class="btn ghost" href="${esc(video)}" target="_blank" rel="noopener">▶ ${esc(s.watch)}</a>` : ''}
       </div>
     </div>
     <div class="flow" aria-label="${esc(s.howTitle)}">
@@ -323,9 +314,7 @@ ${
 
 <div class="wrap">
   <footer>
-    <span class="grow">JejakPlastik · ${esc(s.footer)}</span>
-    ${repo ? `<a href="${esc(repo)}" target="_blank" rel="noopener">GitHub · ${esc(s.source)}</a>` : ''}
-    ${video ? `<a href="${esc(video)}" target="_blank" rel="noopener">${esc(s.watch)}</a>` : ''}
+    <span class="grow">JejakPlastik</span>
     <a href="${explorer}" target="_blank" rel="noopener">Solana Explorer</a>
   </footer>
 </div>
