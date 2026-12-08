@@ -55,6 +55,7 @@
     "ios": "node scripts/run-native.js ios",
     "clean:android": "node scripts/clean-android.js",
     "icons": "node scripts/generate-icons.js",
+    "set-version": "node scripts/change-version.js",
     "start:go": "expo start",
     "postinstall": "patch-package"
   },

@@ -44,6 +44,17 @@ export const participantPda = authority =>
   PublicKey.findProgramAddressSync([Buffer.from('participant'), new PublicKey(authority).toBuffer()], PROGRAM_ID)[0];
 export const lotPda = lotId => PublicKey.findProgramAddressSync([Buffer.from('lot'), Buffer.from(lotId)], PROGRAM_ID)[0];
 
+// Lot layout after the 8-byte discriminator: lot_id 16, material (1-byte tag @24, plus a 32-byte
+// ID for CUSTOM), weight 8, origin 4, holder 32, status 1, offered_to Option<Pubkey> (tag, key).
+// Borsh stores only the bytes a value uses, so in a custom-material Lot every field after the
+// material sits 32 bytes later. Account lookups by holder / receiver run once per layout.
+export const MATERIAL_TAG_OFFSET = 24;
+export const CUSTOM_MATERIAL_TAG = 5;
+export const LOT_LAYOUTS = [
+  { custom: false, holder: 37, offeredTo: 70 },
+  { custom: true, holder: 69, offeredTo: 102 },
+];
+
 export const createChain = ({ rpcUrl, feePayer }) => {
   const connection = new Connection(rpcUrl, 'confirmed');
   // Read-only wallet: the provider is only used to build instructions and fetch accounts.
@@ -214,20 +225,30 @@ export const createChain = ({ rpcUrl, feePayer }) => {
 
   const fetchConfig = () => program.account.config.fetchNullable(configPda());
 
-  // Lot layout offsets (after 8-byte discriminator): lot_id 16, material 1, weight 8, origin 4,
-  // holder 32 @37, status 1 @69, offered_to Option<Pubkey> @70 (tag) / @71 (key).
-  const HOLDER_OFFSET = 37;
-  const OFFERED_TO_OFFSET = 70;
+  /** Lots with `bytes` at the `field` offset, in both layouts (see LOT_LAYOUTS). */
+  const lotsMatching = async (field, bytes) => {
+    const customTag = { memcmp: { offset: MATERIAL_TAG_OFFSET, bytes: bs58.encode(Buffer.from([CUSTOM_MATERIAL_TAG])) } };
+    const results = await Promise.all(
+      LOT_LAYOUTS.map(layout =>
+        program.account.lot.all([...(layout.custom ? [customTag] : []), { memcmp: { offset: layout[field], bytes } }]),
+      ),
+    );
+    return results.flat().map(r => formatLot(r.publicKey, r.account));
+  };
 
+  // The built-in layout query can't exclude custom Lots by tag, so each result is checked on the
+  // decoded account as well.
   const lotsByHolder = async holder => {
-    const rows = await program.account.lot.all([{ memcmp: { offset: HOLDER_OFFSET, bytes: pk(holder).toBase58() } }]);
-    return rows.map(r => formatLot(r.publicKey, r.account));
+    const address = pk(holder).toBase58();
+    return (await lotsMatching('holder', address)).filter(l => l.holder === address);
   };
 
   const offersTo = async receiver => {
+    const address = pk(receiver).toBase58();
     const bytes = bs58.encode(Buffer.concat([Buffer.from([1]), pk(receiver).toBuffer()]));
-    const rows = await program.account.lot.all([{ memcmp: { offset: OFFERED_TO_OFFSET, bytes } }]);
-    return rows.map(r => formatLot(r.publicKey, r.account)).filter(l => l.status === 'OFFERED' || l.status === 'FLAGGED');
+    return (await lotsMatching('offeredTo', bytes)).filter(
+      l => l.offeredTo === address && (l.status === 'OFFERED' || l.status === 'FLAGGED'),
+    );
   };
 
   /** Full origin tree: the Lot and, recursively, its parents. */
