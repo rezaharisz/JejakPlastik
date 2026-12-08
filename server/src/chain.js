@@ -21,12 +21,18 @@ const ENUMS = {
   confirmedBy: { RESIDENT_PHONE: 'residentPhone', OPERATOR: 'operator' },
 };
 const toEnum = (group, value) => {
+  if (group === 'material' && /^CUSTOM:[0-9a-f]{64}$/.test(value)) {
+    return { custom: { id: [...Buffer.from(value.slice(7), 'hex')] } };
+  }
   const variant = ENUMS[group][value];
   if (!variant) throw new Error(`Unknown ${group}: ${value}`);
   return { [variant]: {} };
 };
 const fromEnum = (group, obj) => {
   const variant = Object.keys(obj)[0];
+  if (group === 'material' && variant === 'custom') {
+    return `CUSTOM:${Buffer.from(obj.custom.id).toString('hex')}`;
+  }
   return Object.keys(ENUMS[group]).find(k => ENUMS[group][k] === variant);
 };
 

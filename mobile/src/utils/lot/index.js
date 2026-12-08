@@ -25,7 +25,8 @@ export const MATERIAL_COLOR = {
 export const MATERIAL_NUMBER = { PET: 1, HDPE: 2, LDPE: 4, PP: 5 };
 
 /** Everyday name with the code, e.g. "Botol bening (PET)". Falls back to the code. */
-export const materialLabel = (t, code) => {
+export const materialLabel = (t, code, customName) => {
+  if (code?.startsWith('CUSTOM:')) return customName || t('catalog.customType');
   const name = t(`material.${code}.name`, { defaultValue: '' });
   return name ? `${name} (${code})` : code;
 };

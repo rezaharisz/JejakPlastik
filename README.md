@@ -34,8 +34,12 @@ resident ──deposit──▶ bank sampah ──handover──▶ pengepul ─
             (both sign)            (re-weigh, both sign)   (re-weigh, both sign)
 ```
 
-1. **Deposit.** The bank sampah scans the resident's QR and enters the weight for each plastic type.
-   Each type becomes its own Lot, all in one transaction, which the resident confirms on their phone.
+1. **Deposit.** The bank sampah scans the resident's QR, chooses an accepted plastic type and enters
+   its weight. Bank Sampah users manage accepted types and per-kg prices in the app, and can add
+   custom types or archive them without losing historical labels. Up to five types can be recorded
+   per visit. Each type becomes its own Lot, recorded in one transaction the resident confirms on
+   their phone. Savings are tracked separately per bank sampah, and each deposit keeps the price
+   that was active when recorded.
 2. **Merge / split.** Operators combine small Lots into one bigger Lot (or split one) before selling.
    A merged Lot keeps links to all its parent Lots.
 3. **Handover.** The sender offers a Lot to a receiver with a one-time QR or typed short code. The
@@ -63,6 +67,13 @@ Accounts: `Config`, `Participant` (PDA per wallet), `Lot` (PDA per Lot id). A Lo
 `u32`: the 10-digit Kepmendagri kelurahan code packed reversibly as provinsi 7 bits | kab/kota 7 |
 kecamatan 7 | kelurahan/desa 1 | number 10 (`packArea` / `unpackArea` in
 [server/src/regions.js](server/src/regions.js)). `0xFFFFFFFF` means mixed areas after a merge.
+
+The five built-in `Material` variants keep their existing on-chain tags. A custom type adds a
+32-byte ID as a new, appended variant; its human-readable name stays in the server catalog. New
+Lots therefore need 32 more allocated bytes. The source, generated IDL, and devnet program support
+custom types; the devnet program has been upgraded. The updated API and mobile app still need to be
+deployed for custom-type management to be available in the hosted app. The project is currently
+using devnet; no mainnet deployment has been made.
 
 ### Solana libraries used
 

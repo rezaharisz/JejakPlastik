@@ -15,7 +15,7 @@ export const useResidentHome = () => {
   const { t } = useTranslation();
   const dispatch = useDispatch();
   const address = useSelector(state => state.user.walletAddress);
-  const balanceRp = useSelector(state => state.user.balanceRp);
+  const [balances, setBalances] = useState([]);
   const [deposits, setDeposits] = useState([]);
   const [pending, setPending] = useState(null);
   const [busy, setBusy] = useState(null); // 'confirm' | 'reject' | null
@@ -24,7 +24,12 @@ export const useResidentHome = () => {
 
   const loadHistory = useCallback(async () => {
     try {
-      setDeposits(await api.residentDeposits(address));
+      const [history, bankBalances] = await Promise.all([
+        api.residentDeposits(address),
+        api.residentBalances(address),
+      ]);
+      setDeposits(history);
+      setBalances(bankBalances);
     } catch {
       // offline: keep the last list
     }
@@ -73,5 +78,5 @@ export const useResidentHome = () => {
 
   const onReject = () => run('reject', () => api.rejectAction(pending.id, address));
 
-  return { balanceRp, deposits, pending, busy, refreshing, onRefresh, onConfirm, onReject };
+  return { balances, deposits, pending, busy, refreshing, onRefresh, onConfirm, onReject };
 };

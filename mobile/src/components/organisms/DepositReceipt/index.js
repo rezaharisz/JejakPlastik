@@ -32,7 +32,7 @@ const DepositReceipt = ({ heading, lines, amountRp, residentName, confirmedBy, t
       .map(l =>
         t('deposit.shareLine', {
           weight: formatKg(l.grams),
-          material: materialLabel(t, l.material),
+          material: materialLabel(t, l.material, l.materialName),
           amount: formatRupiah(l.amountRp),
           code: l.code,
           url: traceUrl(l.code),

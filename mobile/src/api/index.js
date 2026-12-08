@@ -63,9 +63,27 @@ export default {
   createDeposit: body => client.post('/deposits', body),
   pendingDeposits: resident => client.get(`/residents/${resident}/pending`),
   residentDeposits: resident => client.get(`/residents/${resident}/deposits`),
-  // since: unix seconds; omitted = last 24 h, 0 = full history
-  bankDeposits: (bank, since) => client.get(`/banks/${bank}/deposits`, { params: since == null ? {} : { since } }),
-  handovers: (address, since) => client.get(`/participants/${address}/handovers`, { params: since == null ? {} : { since } }),
+  residentBalances: resident => client.get(`/residents/${resident}/balances`),
+  // since/until: unix seconds; omitted since = last 24 h, 0 = all history within the 300-row limit.
+  bankDeposits: (bank, since, until) =>
+    client.get(`/banks/${bank}/deposits`, {
+      params: {
+        ...(since == null ? {} : { since }),
+        ...(until == null ? {} : { until }),
+      },
+    }),
+  bankPrices: bank => client.get(`/banks/${bank}/prices`),
+  saveBankPrices: (bank, items) => client.put(`/banks/${bank}/prices`, { items }),
+  createBankMaterial: (bank, name, rpPerKg) => client.post(`/banks/${bank}/materials`, { name, rpPerKg }),
+  removeBankMaterial: (bank, material) => client.delete(`/banks/${bank}/materials/${material}`),
+  restoreBankMaterial: (bank, material) => client.post(`/banks/${bank}/materials/${material}/restore`),
+  handovers: (address, since, until) =>
+    client.get(`/participants/${address}/handovers`, {
+      params: {
+        ...(since == null ? {} : { since }),
+        ...(until == null ? {} : { until }),
+      },
+    }),
 
   // actions (signing)
   getAction: id => client.get(`/actions/${id}`),

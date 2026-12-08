@@ -3,26 +3,26 @@ import { Pressable, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useSelector } from 'react-redux';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight, QrCode, Recycle } from 'lucide-react-native';
-import { MemberQrModal } from '../../components/molecules/MemberQrModal';
-import { Button } from '../../components/atoms/Button';
-import { Gap } from '../../components/atoms/Gap';
-import { Pill } from '../../components/atoms/Pill';
-import { BottomSheet } from '../../components/molecules/BottomSheet';
-import { EmptyState } from '../../components/molecules/EmptyState';
-import { useResidentHome } from '../../hooks/home/useResidentHome';
-import { Routes } from '../../navigators/config/routes';
-import { formatDate, formatKg, formatRupiah } from '../../utils/converter';
-import { MATERIAL_COLOR, materialLabel } from '../../utils/lot';
-import labelStyles from '../../styles/label-styles';
-import variable from '../../styles/variable';
-import { Metrics } from '../../styles/metrics';
+import { Building2, ChevronRight, QrCode, Recycle, Wallet } from 'lucide-react-native';
+import { MemberQrModal } from '../../../components/molecules/MemberQrModal';
+import { Button } from '../../../components/atoms/Button';
+import { Gap } from '../../../components/atoms/Gap';
+import { Pill } from '../../../components/atoms/Pill';
+import { BottomSheet } from '../../../components/molecules/BottomSheet';
+import { EmptyState } from '../../../components/molecules/EmptyState';
+import { useResidentHome } from '../../../hooks/home/useResidentHome';
+import { Routes } from '../../../navigators/config/routes';
+import { formatDate, formatKg, formatRupiah } from '../../../utils/converter';
+import { MATERIAL_COLOR, materialLabel } from '../../../utils/lot';
+import labelStyles from '../../../styles/label-styles';
+import variable from '../../../styles/variable';
+import { Metrics } from '../../../styles/metrics';
 import styles from './styles';
 
 const ResidentHome = () => {
   const { t } = useTranslation();
   const navigation = useNavigation();
-  const { balanceRp, deposits, pending, busy, onConfirm, onReject } = useResidentHome();
+  const { balances, deposits, pending, busy, onConfirm, onReject } = useResidentHome();
   const name = useSelector(state => state.user.profile?.name);
   const address = useSelector(state => state.user.walletAddress);
   const [qrVisible, setQrVisible] = useState(false);
@@ -30,9 +30,34 @@ const ResidentHome = () => {
   return (
     <>
       <View style={styles.balanceCard}>
-        <Text style={labelStyles.smallLightLabel400}>{t('common.balance')}</Text>
-        <Gap height={Metrics.spacing.xs} />
-        <Text style={labelStyles.extraHugeLightLabel700}>{formatRupiah(balanceRp)}</Text>
+        <View style={styles.balanceHeading}>
+          <View style={styles.balanceIcon}>
+            <Wallet size={Metrics.icon.md} color={variable.color.primaryDark} />
+          </View>
+          <View style={styles.flex}>
+            <Text style={labelStyles.normalLightLabel700}>{t('home.savingsTitle')}</Text>
+            <Text style={labelStyles.tinyLightLabel400}>{t('home.savingsHint')}</Text>
+          </View>
+        </View>
+        <Gap height={Metrics.spacing.md} />
+        {balances.length ? (
+          balances.map((item, index) => (
+            <View
+              key={item.bank}
+              style={[styles.bankBalanceRow, index === balances.length - 1 && styles.bankBalanceLast]}>
+              <View style={styles.bankName}>
+                <Building2 size={Metrics.icon.sm} color={variable.color.light} />
+                <Text style={[labelStyles.smallLightLabel500, styles.bankNameText]} numberOfLines={1}>
+                  {item.bankName}
+                </Text>
+              </View>
+              <Text style={labelStyles.normalLightLabel700}>{formatRupiah(item.balanceRp)}</Text>
+            </View>
+          ))
+        ) : (
+          <Text style={labelStyles.normalLightLabel600}>{t('home.noSavings')}</Text>
+        )}
+        <Gap height={Metrics.spacing.sm} />
         <Text style={labelStyles.tinyLightLabel400}>{t('home.balanceNote')}</Text>
       </View>
       <Gap height={Metrics.spacing.sm} />
@@ -66,7 +91,7 @@ const ResidentHome = () => {
             <View style={styles.flex}>
               <View style={styles.inline}>
                 <Text style={labelStyles.normalDarkLabel700}>{formatKg(d.grams)}</Text>
-                <Pill label={materialLabel(t, d.material)} color={MATERIAL_COLOR[d.material]} />
+                <Pill label={materialLabel(t, d.material, d.materialName)} color={MATERIAL_COLOR[d.material]} />
               </View>
               <Text style={labelStyles.tinyGray15Label400}>
                 {d.bankName} · {formatDate(d.createdAt)}
@@ -108,7 +133,7 @@ const ResidentHome = () => {
             {(pending.items ?? [{ ...pending.params, estimatedRp: pending.estimatedRp }]).map(item => (
               <View key={item.material} style={styles.confirmLine}>
                 <View style={styles.flex}>
-                  <Text style={labelStyles.normalDarkLabel600}>{materialLabel(t, item.material)}</Text>
+                  <Text style={labelStyles.normalDarkLabel600}>{materialLabel(t, item.material, item.materialName)}</Text>
                   <Text style={labelStyles.smallGray15Label400}>{formatKg(item.grams)}</Text>
                 </View>
                 <Text style={labelStyles.normalDarkLabel600}>{formatRupiah(item.estimatedRp)}</Text>

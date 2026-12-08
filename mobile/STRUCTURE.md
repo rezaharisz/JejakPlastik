@@ -1,6 +1,6 @@
 # Project structure and code rules
 
-Single app, same conventions as scwms-app without the `apps/` / `shared/` split.
+Single app with a focused structure for screens, components, hooks and shared utilities.
 
 ## Rules
 

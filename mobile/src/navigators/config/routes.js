@@ -13,6 +13,7 @@ export const Routes = Object.freeze({
   // Pushed on top of the tabs
   ProfileScreen: 'ProfileScreen',
   ChangePasswordScreen: 'ChangePasswordScreen',
+  BankItemsScreen: 'BankItemsScreen', // Bank Sampah: manage accepted materials and prices
   ScanScreen: 'ScanScreen', // pengepul, recycler: type a handover code (+ how it works)
   DepositScreen: 'DepositScreen', // params: { resident }
   DepositDetailScreen: 'DepositDetailScreen', // params: { deposit } (one group from utils/deposit)

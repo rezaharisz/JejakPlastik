@@ -1,5 +1,5 @@
 // APP_ENV picks the build flavor: staging (default) or prod. It is set by the npm scripts
-// (npm run android:setup:<staging|prod>, then npm run android), like scwms-app.
+// (npm run android:setup:<staging|prod>, then npm run android).
 //   staging -> com.rezadev.jejakplastikbeta, "JejakPlastik Beta", icon with a BETA badge
 //   prod    -> com.rezadev.jejakplastik,     "JejakPlastik"
 // Icons are rendered from src/assets/app-icons/logo-mark.js with `npm run icons`.

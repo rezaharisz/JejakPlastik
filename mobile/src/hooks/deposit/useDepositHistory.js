@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import api from '../../api';
 import { Routes } from '../../navigators/config/routes';
 import { groupByDay, groupDeposits } from '../../utils/deposit';
+import { useDateRangeFilter } from '../useDateRangeFilter';
 
 // Bank sampah's deposit history: one entry per deposit (all plastic types of one sack together),
 // grouped by day, newest first. Reloads whenever the tab is opened.
@@ -15,15 +16,21 @@ export const useDepositHistory = () => {
   const [deposits, setDeposits] = useState(null); // null = first load
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
+  const dateRange = useDateRangeFilter(() => {
+    setDeposits(null);
+    setError(null);
+  });
 
   const load = useCallback(async () => {
     try {
-      setDeposits(groupDeposits(await api.bankDeposits(bank, 0)));
+      setDeposits(
+        groupDeposits(await api.bankDeposits(bank, dateRange.fromTimestamp, dateRange.untilTimestamp)),
+      );
       setError(null);
     } catch (e) {
       setError(e);
     }
-  }, [bank]);
+  }, [bank, dateRange.fromTimestamp, dateRange.untilTimestamp]);
 
   useFocusEffect(
     useCallback(() => {
@@ -45,8 +52,8 @@ export const useDepositHistory = () => {
       : date.toDateString() === yesterday
         ? t('history.yesterday')
         : date.toLocaleDateString(i18n.language, { weekday: 'long', day: 'numeric', month: 'long' });
-
   return {
+    ...dateRange,
     days: deposits ? groupByDay(deposits, dayTitle) : null,
     error,
     refreshing,

@@ -1,12 +1,47 @@
 import { StyleSheet } from 'react-native';
-import variable from '../../styles/variable';
-import { Metrics } from '../../styles/metrics';
+import variable from '../../../styles/variable';
+import { Metrics } from '../../../styles/metrics';
 
 export default StyleSheet.create({
   balanceCard: {
     padding: Metrics.padding.outer,
     borderRadius: Metrics.radius.lg,
     backgroundColor: variable.color.primary,
+  },
+  balanceHeading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Metrics.spacing.sm,
+  },
+  balanceIcon: {
+    width: Metrics.icon.xl + Metrics.spacing.xs,
+    height: Metrics.icon.xl + Metrics.spacing.xs,
+    borderRadius: Metrics.radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: variable.color.secondary,
+  },
+  bankBalanceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Metrics.spacing.md,
+    paddingVertical: Metrics.spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255,255,255,0.2)',
+  },
+  bankBalanceLast: {
+    borderBottomWidth: 0,
+    paddingBottom: 0,
+  },
+  bankName: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Metrics.spacing.xs,
+  },
+  bankNameText: {
+    flex: 1,
   },
   depositRow: {
     flexDirection: 'row',
@@ -20,17 +55,6 @@ export default StyleSheet.create({
   },
   pressed: {
     opacity: variable.buttonOpacity,
-  },
-  confirmLine: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Metrics.spacing.md,
-    paddingVertical: Metrics.paddingVertical.inner,
-    borderBottomWidth: 1,
-    borderBottomColor: variable.color.borderCard,
-  },
-  confirmTotal: {
-    borderBottomWidth: 0,
   },
   qrRow: {
     flexDirection: 'row',
@@ -58,30 +82,19 @@ export default StyleSheet.create({
     alignItems: 'center',
     gap: Metrics.spacing.xs,
   },
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  todayCard: {
-    padding: Metrics.padding.outer,
-    borderRadius: Metrics.radius.lg,
-    backgroundColor: variable.color.primary,
-  },
-  todayTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Metrics.spacing.xs,
-  },
-  typeCodeLink: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Metrics.spacing.xs,
-    paddingVertical: Metrics.spacing.sm,
-  },
   sheetButtons: {
     flexDirection: 'row',
     gap: Metrics.spacing.sm,
+  },
+  confirmLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Metrics.spacing.md,
+    paddingVertical: Metrics.paddingVertical.inner,
+    borderBottomWidth: 1,
+    borderBottomColor: variable.color.borderCard,
+  },
+  confirmTotal: {
+    borderBottomWidth: 0,
   },
 });

@@ -8,8 +8,8 @@ import { useBusinessHome } from '../../hooks/home/useBusinessHome';
 import constants from '../../utils/constants';
 import { formatKg } from '../../utils/converter';
 import { areaLabel } from '../../utils/region';
-import ResidentHome from './ResidentHome';
-import BusinessHome from './BusinessHome';
+import ResidentHome from './Resident';
+import BusinessHome from './Business';
 
 const ResidentHomeScreen = ({ profile }) => {
   const { t } = useTranslation();

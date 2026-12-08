@@ -11,6 +11,10 @@ export default StyleSheet.create({
   options: {
     gap: Metrics.spacing.sm,
   },
+  maxTypesHint: {
+    marginTop: Metrics.spacing.xs,
+    color: variable.color.warning,
+  },
   weightRow: {
     flexDirection: 'row',
     alignItems: 'center',

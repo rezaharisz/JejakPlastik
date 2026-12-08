@@ -120,7 +120,7 @@ export const useLotDetail = () => {
       message: t('lot.shareText', {
         code: lot.offerCode,
         weight: formatKg(lot.weightGrams),
-        material: materialLabel(t, lot.material),
+        material: materialLabel(t, lot.material, lot.materialName),
         name: lot.offeredToName,
         url: traceUrl(lot.code),
       }),

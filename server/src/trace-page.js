@@ -54,6 +54,7 @@ const STRINGS = {
       LDPE: 'Plastik lemas / kresek',
       MIXED: 'Campuran',
     },
+    customType: 'Kustom',
   },
   en: {
     locale: 'en-GB',
@@ -95,6 +96,7 @@ const STRINGS = {
       LDPE: 'Soft plastic / bags',
       MIXED: 'Mixed',
     },
+    customType: 'Custom',
   },
 };
 
@@ -119,7 +121,12 @@ const helpersFor = lang => {
     kg: g => `${(Number(g ?? 0) / 1000).toLocaleString(s.locale, { maximumFractionDigits: 2 })} kg`,
     date: t =>
       t ? new Date(t * 1000).toLocaleString(s.locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' }) : '',
-    material: m => (s.material[m] ? `${s.material[m]} (${m})` : String(m ?? '')),
+    material: (m, name) =>
+      String(m ?? '').startsWith('CUSTOM:')
+        ? name || s.customType
+        : s.material[m]
+          ? `${s.material[m]} (${m})`
+          : String(m ?? ''),
   };
 };
 
@@ -156,7 +163,7 @@ const renderNode = (n, h) => {
           <span class="pill ${tone}">${esc(label)}</span>
         </div>
         <div class="row big">
-          <strong>${h.kg(n.weightGrams)}</strong> <span class="mat">${esc(h.material(n.material))}</span>
+          <strong>${h.kg(n.weightGrams)}</strong> <span class="mat">${esc(h.material(n.material, n.materialName))}</span>
           <span class="muted">${esc(kind)}</span>
         </div>
         <div class="meta">
@@ -183,6 +190,7 @@ const renderStats = (stats, h) => {
   if (!stats?.length) return '';
   const { s } = h;
   const materials = [...new Set(stats.map(x => x.material))].sort();
+  const materialNames = new Map(stats.filter(x => x.materialName).map(x => [x.material, x.materialName]));
   const byArea = new Map();
   stats.forEach(x => {
     const row = byArea.get(x.code) ?? { name: x.name ?? `#${x.code}`, grams: {}, total: 0, deposits: 0 };
@@ -194,7 +202,10 @@ const renderStats = (stats, h) => {
   const rows = [...byArea.values()].sort((a, b) => b.total - a.total);
   return `<h2>${esc(s.statsTitle)}</h2>
     <div class="table-wrap"><table>
-      <thead><tr><th>${esc(s.kelurahan)}</th>${materials.map(m => `<th>${esc(s.material[m] ?? m)}<br><small>${esc(m)}</small></th>`).join('')}<th>${esc(s.total)}</th><th>${esc(s.deposits)}</th></tr></thead>
+      <thead><tr><th>${esc(s.kelurahan)}</th>${materials.map(m => {
+        const custom = m.startsWith('CUSTOM:');
+        return `<th>${esc(custom ? materialNames.get(m) ?? s.customType : s.material[m] ?? m)}<br><small>${esc(custom ? s.customType : m)}</small></th>`;
+      }).join('')}<th>${esc(s.total)}</th><th>${esc(s.deposits)}</th></tr></thead>
       <tbody>${rows
         .map(
           r => `<tr><td>${esc(r.name)}</td>${materials.map(m => `<td>${r.grams[m] ? h.kg(r.grams[m]) : '-'}</td>`).join('')}
@@ -296,7 +307,7 @@ export const renderTracePage = ({ code, tree, stats, lang = 'id' }) => {
   ${
     tree
       ? `<div class="summary">
-           <div class="stat"><b>${h.kg(tree.weightGrams)}</b><span>${esc(h.material(tree.material))} · ${esc(s.currentWeight)}</span></div>
+           <div class="stat"><b>${h.kg(tree.weightGrams)}</b><span>${esc(h.material(tree.material, tree.materialName))} · ${esc(s.currentWeight)}</span></div>
            <div class="stat"><b>${countDeposits(tree)}</b><span>${esc(s.sourceDeposits(countDeposits(tree)))}</span></div>
            <div class="stat"><b>${esc([...areas(tree)].join(', ') || '-')}</b><span>${esc(s.originAreas)}</span></div>
          </div>

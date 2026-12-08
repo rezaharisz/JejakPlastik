@@ -88,7 +88,7 @@ export const createActions = ({ chain, admin }) => {
         );
         const items = depositItems(p).map(item => {
           const lot = lotPda(Buffer.from(item.lotId, 'hex')).toBase58();
-          const rpPerKg = priceOf(item.material);
+          const rpPerKg = item.rpPerKg ?? priceOf(p.bank, item.material);
           const amountRp = Math.round((item.grams / 1000) * rpPerKg);
           insert.run(lot, p.resident, p.bank, item.material, item.grams, rpPerKg, amountRp, p.residentSigns ? 'RESIDENT_PHONE' : 'OPERATOR', tx, now());
           return { lot, code: lotCode(lot), material: item.material, grams: item.grams, rpPerKg, amountRp };
@@ -265,4 +265,6 @@ export const httpError = (status, message) => Object.assign(new Error(message), 
 /** Deposit params -> [{ lotId, material, grams }]. Older single-type deposits have no `items`. */
 export const depositItems = p => p.items ?? [{ lotId: p.lotId, material: p.material, grams: p.grams }];
 
-export const priceOf = material => db.prepare('SELECT rp_per_kg FROM prices WHERE material = ?').get(material).rp_per_kg;
+export const priceOf = (bank, material) =>
+  db.prepare('SELECT rp_per_kg FROM bank_prices WHERE bank = ? AND material = ?').get(bank, material)?.rp_per_kg ??
+  db.prepare('SELECT rp_per_kg FROM prices WHERE material = ?').get(material)?.rp_per_kg;

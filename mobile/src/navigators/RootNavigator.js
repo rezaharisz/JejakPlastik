@@ -12,6 +12,7 @@ import DepositDetailScreen from '../screens/DepositDetail';
 import WebViewScreen from '../screens/WebView';
 import ChangePasswordScreen from '../screens/ChangePassword';
 import ScanScreen from '../screens/Scan';
+import BankItemsScreen from '../screens/BankItems';
 import BottomTabNavigator from './BottomTabNavigator';
 import { Routes, noHeader } from './config/routes';
 
@@ -30,6 +31,7 @@ const RootNavigator = () => {
       ) : (
         <>
           <Stack.Screen name={Routes.MainPage} component={BottomTabNavigator} />
+          <Stack.Screen name={Routes.BankItemsScreen} component={BankItemsScreen} />
           <Stack.Screen name={Routes.ScanScreen} component={ScanScreen} />
           <Stack.Screen name={Routes.DepositScreen} component={DepositScreen} />
           <Stack.Screen name={Routes.DepositDetailScreen} component={DepositDetailScreen} />

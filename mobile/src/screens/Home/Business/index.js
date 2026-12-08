@@ -3,18 +3,18 @@ import { Pressable, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useSelector } from 'react-redux';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight, Keyboard, Layers, PackageOpen, ScanLine } from 'lucide-react-native';
-import { Button } from '../../components/atoms/Button';
-import { Gap } from '../../components/atoms/Gap';
-import { EmptyState } from '../../components/molecules/EmptyState';
-import { LotCard } from '../../components/molecules/LotCard';
-import { QrScannerModal } from '../../components/organisms/QrScannerModal';
-import { Routes } from '../../navigators/config/routes';
-import constants from '../../utils/constants';
-import { formatKg, formatRupiah } from '../../utils/converter';
-import labelStyles from '../../styles/label-styles';
-import variable from '../../styles/variable';
-import { Metrics } from '../../styles/metrics';
+import { ChevronRight, Keyboard, Layers, PackageOpen, ScanLine, Tags } from 'lucide-react-native';
+import { Button } from '../../../components/atoms/Button';
+import { Gap } from '../../../components/atoms/Gap';
+import { EmptyState } from '../../../components/molecules/EmptyState';
+import { LotCard } from '../../../components/molecules/LotCard';
+import { QrScannerModal } from '../../../components/organisms/QrScannerModal';
+import { Routes } from '../../../navigators/config/routes';
+import constants from '../../../utils/constants';
+import { formatKg, formatRupiah } from '../../../utils/converter';
+import labelStyles from '../../../styles/label-styles';
+import variable from '../../../styles/variable';
+import { Metrics } from '../../../styles/metrics';
 import styles from './styles';
 
 const BusinessHome = ({ home }) => {
@@ -46,6 +46,20 @@ const BusinessHome = ({ home }) => {
               {t('home.todayDeposits', { count: todayCount })} · {formatKg(todayGrams)}
             </Text>
             <Text style={labelStyles.tinyLightLabel400}>{t('home.todayPaid', { amount: formatRupiah(todayRp) })}</Text>
+          </Pressable>
+          <Gap height={Metrics.spacing.sm} />
+          <Pressable
+            onPress={() => navigation.navigate(Routes.BankItemsScreen)}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.catalogCard, pressed && styles.pressed]}>
+            <View style={styles.catalogIcon}>
+              <Tags size={Metrics.icon.md} color={variable.color.primary} />
+            </View>
+            <View style={styles.flex}>
+              <Text style={labelStyles.normalDarkLabel700}>{t('catalog.title')}</Text>
+              <Text style={labelStyles.tinyGray15Label400}>{t('catalog.subtitle')}</Text>
+            </View>
+            <ChevronRight size={Metrics.icon.sm} color={variable.color.primary} />
           </Pressable>
           <Gap height={Metrics.spacing.sm} />
           <Button title={t('home.newDeposit')} iconName={ScanLine} onPress={home.openScanner} />

@@ -47,7 +47,9 @@ export const useBusinessHome = () => {
   usePolling(
     async () => {
       try {
-        setTodayDeposits(await api.bankDeposits(address));
+        const midnight = new Date();
+        midnight.setHours(0, 0, 0, 0);
+        setTodayDeposits(await api.bankDeposits(address, Math.floor(midnight.getTime() / 1000)));
       } catch {
         // offline: keep the last tally
       }

@@ -14,7 +14,7 @@ import variable from '../../../styles/variable';
 import { Metrics } from '../../../styles/metrics';
 import styles from './styles';
 
-// Searchable list in a bottom sheet (ported from scwms-app). Open with sheetRef.current.present().
+// Searchable list in a bottom sheet. Open with sheetRef.current.present().
 //   itemKey: [field] or [field1, field2] shown as "field1 - field2"; itemHeader: small label above.
 const BottomSheetListing = ({
   sheetRef,

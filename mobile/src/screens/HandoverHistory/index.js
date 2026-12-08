@@ -3,6 +3,8 @@ import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronRight } from 'lucide-react-native';
 import { ScreenTemplate } from '../../components/templates/ScreenTemplate';
+import { Gap } from '../../components/atoms/Gap';
+import { DateRangeFilter } from '../../components/molecules/DateRangeFilter';
 import { EmptyState } from '../../components/molecules/EmptyState';
 import { useHandoverHistory } from '../../hooks/handover/useHandoverHistory';
 import { errorMessage } from '../../utils/errors';
@@ -21,7 +23,7 @@ const HandoverHistoryScreen = () => {
   if (!h.days && h.error) body = <EmptyState title={errorMessage(h.error)} fill />;
   else if (!h.days) body = <ActivityIndicator color={variable.color.primary} />;
   else if (!h.days.length) {
-    body = <EmptyState icon={ArrowLeftRight} title={t('handovers.empty')} description={t('handovers.emptyDesc')} fill />;
+    body = <EmptyState icon={ArrowLeftRight} title={t('handovers.emptyRange')} description={t('handovers.emptyRangeDesc')} fill />;
   } else {
     body = h.days.map(day => {
       const inGrams = day.deposits.filter(r => r.direction === 'in').reduce((s, r) => s + r.grams, 0);
@@ -57,7 +59,7 @@ const HandoverHistoryScreen = () => {
                       <Text style={labelStyles.normalDarkLabel700}>{formatKg(r.grams)}</Text>
                     </View>
                     <Text style={labelStyles.smallGray15Label400} numberOfLines={1}>
-                      {h.timeOf(r.createdAt)} · {r.material ? materialLabel(t, r.material) : '-'}
+                      {h.timeOf(r.createdAt)} · {r.material ? materialLabel(t, r.material, r.materialName) : '-'}
                     </Text>
                     <Text style={[labelStyles.tinyGray15Label400, labelStyles.monospace]}>{r.code}</Text>
                     {reweighed ? (
@@ -78,6 +80,17 @@ const HandoverHistoryScreen = () => {
 
   return (
     <ScreenTemplate title={t('handovers.title')} subtitle={t('handovers.subtitle')} refreshing={h.refreshing} onRefresh={h.onRefresh}>
+      <DateRangeFilter
+        fromDate={h.fromDate}
+        toDate={h.toDate}
+        onFromDateChange={h.onFromDateChange}
+        onToDateChange={h.onToDateChange}
+        filterError={h.filterError}
+        canApply={h.canApply}
+        onApply={h.applyRange}
+        onReset={h.resetRange}
+      />
+      <Gap height={Metrics.spacing.md} />
       {body}
     </ScreenTemplate>
   );
