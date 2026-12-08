@@ -28,7 +28,7 @@ const LotCard = ({ lot, onPress, selectable = false, selected = false, subtitle 
         </View>
         <View style={styles.row}>
           <Text style={labelStyles.largeDarkLabel700}>{formatKg(lot.weightGrams)}</Text>
-          <Pill label={materialLabel(t, lot.material)} color={MATERIAL_COLOR[lot.material]} />
+          <Pill label={materialLabel(t, lot.material, lot.materialName)} color={MATERIAL_COLOR[lot.material]} />
         </View>
         <View style={styles.meta}>
           {lot.originAreaName ? (

@@ -70,6 +70,56 @@ const main = async () => {
   await register(bank, 'BANK_SAMPAH', { orgName: 'Bank Sampah Mawar' });
   await register(pengepul, 'PENGEPUL', { orgName: 'Pengepul Jaya', regionCode: GAJAHMUNGKUR });
   await register(recycler, 'RECYCLER', { orgName: 'PT Daur Ulang Semarang', regionCode: KALICARI });
+  const catalog = await call('GET', `/banks/${bank.address}/prices`);
+  assert.equal(catalog.items.length, 5);
+  const createdCustom = await call('POST', `/banks/${bank.address}/materials`, { name: 'PET trays', rpPerKg: 2100 });
+  const customMaterial = createdCustom.items.find(item => item.name === 'PET trays');
+  assert.match(customMaterial.material, /^CUSTOM:[0-9a-f]{64}$/);
+  assert.equal(customMaterial.enabled, true);
+  assert.equal(customMaterial.archived, false);
+  assert.equal(customMaterial.history.length, 1);
+  await assert.rejects(
+    call('POST', `/banks/${bank.address}/materials`, { name: 'pet trays', rpPerKg: 2100 }),
+    /already exists/,
+  );
+  await assert.rejects(
+    call('POST', `/banks/${bank.address}/materials`, { name: 'Wrong owner', rpPerKg: 2100 }, { as: pengepul.address }),
+    /403/,
+  );
+  const updatedCatalog = catalog.items.map(item => ({
+    material: item.material,
+    rpPerKg: item.material === 'PET' ? 4000 : item.rpPerKg,
+    enabled: item.material !== 'MIXED',
+  }));
+  updatedCatalog.push({ material: customMaterial.material, rpPerKg: customMaterial.rpPerKg, enabled: true });
+  const savedCatalog = await call('PUT', `/banks/${bank.address}/prices`, { items: updatedCatalog });
+  assert.equal(savedCatalog.items.find(item => item.material === 'PET').rpPerKg, 4000);
+  assert.ok(savedCatalog.items.find(item => item.material === 'PET').history.length >= 2);
+  await assert.rejects(
+    call('DELETE', `/banks/${bank.address}/materials/${customMaterial.material}`, undefined, { as: pengepul.address }),
+    /403/,
+  );
+  const removedCatalog = await call('DELETE', `/banks/${bank.address}/materials/${customMaterial.material}`);
+  assert.equal(removedCatalog.items.find(item => item.material === customMaterial.material).archived, true);
+  await assert.rejects(
+    call(
+      'POST',
+      '/deposits',
+      { bank: bank.address, resident: ibuSari.address, items: [{ material: customMaterial.material, grams: 500 }] },
+    ),
+    /not accepted/,
+  );
+  const restored = await call('POST', `/banks/${bank.address}/materials/${customMaterial.material}/restore`);
+  assert.equal(restored.items.find(item => item.material === customMaterial.material).archived, false);
+  const restoredItems = restored.items.map(item => ({
+    material: item.material,
+    rpPerKg: item.rpPerKg,
+    enabled: item.material === customMaterial.material || item.enabled,
+  }));
+  const catalogAfterRestore = await call('PUT', `/banks/${bank.address}/prices`, { items: restoredItems });
+  await assert.rejects(call('PUT', `/banks/${bank.address}/prices`, { items: updatedCatalog }, { as: pengepul.address }), /403/);
+  assert.ok(catalogAfterRestore.items.find(item => item.material === customMaterial.material).enabled);
+  console.log('  ok  custom materials, archive/restore, bank-only catalog, per-bank prices and history');
   assert.ok((await call('GET', '/participants?role=PENGEPUL')).some(p => p.address === pengepul.address));
   const sari = await call('GET', `/users/${ibuSari.address}`);
   assert.deepEqual(sari.street, { line: sari.street.line, rt: '003', rw: '007', postalCode: '50275' });
@@ -85,16 +135,40 @@ const main = async () => {
   await assert.rejects(call('GET', `/residents/${ibuSari.address}/deposits`, undefined, { as: pakBudi.address }), /403/);
   console.log('  ok  unsigned or wrong-account requests refused; others see no phone, street or balance');
 
+  const customDeposit = await call('POST', '/deposits', {
+    bank: bank.address,
+    resident: ibuSari.address,
+    items: [{ material: customMaterial.material, grams: 500 }],
+  });
+  assert.equal(customDeposit.items[0].materialName, 'PET trays');
+  await call('POST', `/actions/${customDeposit.id}/reject`, { address: ibuSari.address });
+  console.log('  ok  custom type is available to deposit flow with its bank-defined label');
+
   // 1. Deposit with resident confirming on her phone
   const dep = await call('POST', '/deposits', { bank: bank.address, resident: ibuSari.address, material: 'PET', grams: 3200 });
   assert.equal(dep.status, 'AWAITING_RESIDENT');
+  assert.equal(dep.items[0].rpPerKg, 4000);
+  const priceChanged = savedCatalog.items.map(item => ({
+    material: item.material,
+    rpPerKg: item.material === 'PET' ? 5000 : item.rpPerKg,
+    enabled: item.enabled,
+  }));
+  await call('PUT', `/banks/${bank.address}/prices`, { items: priceChanged });
+  await assert.rejects(
+    call('POST', '/deposits', { bank: bank.address, resident: ibuSari.address, material: 'MIXED', grams: 1000 }),
+    /not accepted/,
+  );
   const pending = await call('GET', `/residents/${ibuSari.address}/pending`);
   assert.equal(pending[0].id, dep.id);
   assert.equal(pending[0].bankName, 'Bank Sampah Mawar');
+  assert.equal(pending[0].items[0].rpPerKg, 4000);
   const built = await call('POST', `/actions/${dep.id}/confirm`, { address: ibuSari.address });
   const r1 = await signAll(built, [ibuSari, bank]);
-  assert.equal(r1.amountRp, 9600);
-  assert.equal((await call('GET', `/users/${ibuSari.address}`)).balanceRp, 9600);
+  assert.equal(r1.amountRp, 12800);
+  assert.equal((await call('GET', `/users/${ibuSari.address}`)).balanceRp, 12800);
+  assert.deepEqual(await call('GET', `/residents/${ibuSari.address}/balances`), [
+    { bank: bank.address, bankName: 'Bank Sampah Mawar', balanceRp: 12800 },
+  ]);
 
   // 2. Deposit from a printed member card (operator confirms)
   const dep2 = await call('POST', '/deposits', { bank: bank.address, resident: pakBudi.address, material: 'PET', grams: 1500, residentHasPhone: false });

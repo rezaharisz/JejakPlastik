@@ -3,8 +3,8 @@ import { ActivityIndicator, Modal, View } from 'react-native';
 import variable from '../../../styles/variable';
 import styles from './styles';
 
-// Full-screen block while a global action runs (state.loading.isLoading), like scwms-app's
-// LoadingScreen. It is a Modal (its own window) because react-native-screens draws the screens as
+// Full-screen block while a global action runs (state.loading.isLoading).
+// It is a Modal (its own window) because react-native-screens draws the screens as
 // native views above any plain sibling view, so an absolute overlay would end up underneath them.
 // onRequestClose does nothing: Back must not dismiss it while the action is still running.
 const LoadingScreen = ({ visible }) => (

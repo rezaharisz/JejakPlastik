@@ -1,5 +1,5 @@
 // Which flavor (staging | prod) each native project was generated for, saved in .native-config.json
-// by setup-native.js and read by run-native.js and start-metro.js. Same idea as scwms-app, one app.
+// by setup-native.js and read by run-native.js and start-metro.js.
 const fs = require('fs');
 const path = require('path');
 

@@ -482,6 +482,7 @@ pub enum Material {
     Pp,
     Ldpe,
     Mixed,
+    Custom { id: [u8; 32] },
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, InitSpace)]
@@ -506,6 +507,36 @@ pub enum CreateKind {
     Deposit,
     Merge,
     Split,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn custom_material_keeps_existing_variant_tags() {
+        let existing = [
+            Material::Pet,
+            Material::Hdpe,
+            Material::Pp,
+            Material::Ldpe,
+            Material::Mixed,
+        ];
+        for (tag, material) in existing.iter().enumerate() {
+            let mut bytes = Vec::new();
+            material.serialize(&mut bytes).unwrap();
+            assert_eq!(bytes, vec![tag as u8]);
+            assert!(Material::try_from_slice(&bytes).unwrap() == *material);
+        }
+
+        assert_eq!(Material::INIT_SPACE, 33);
+        let custom = Material::Custom { id: [0x5a; 32] };
+        let mut bytes = Vec::new();
+        custom.serialize(&mut bytes).unwrap();
+        assert_eq!(bytes.len(), 33);
+        assert_eq!(bytes[0], 5);
+        assert!(Material::try_from_slice(&bytes).unwrap() == custom);
+    }
 }
 
 // ---------------------------------------------------------------------------

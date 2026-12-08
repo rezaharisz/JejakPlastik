@@ -26,8 +26,14 @@ client.interceptors.request.use(async config => {
 client.interceptors.response.use(
   response => response.data,
   error => {
+    const responseStatus = error.response?.status;
     const message =
-      error.response?.data?.error ?? (error.code === 'ECONNABORTED' ? 'timeout' : 'network');
+      error.response?.data?.error ??
+      (error.response
+        ? `HTTP ${responseStatus}${error.response.statusText ? ` ${error.response.statusText}` : ''}`
+        : error.code === 'ECONNABORTED'
+          ? 'timeout'
+          : 'network');
     return Promise.reject(
       Object.assign(new Error(message), {
         status: error.response?.status,
@@ -63,9 +69,31 @@ export default {
   createDeposit: body => client.post('/deposits', body),
   pendingDeposits: resident => client.get(`/residents/${resident}/pending`),
   residentDeposits: resident => client.get(`/residents/${resident}/deposits`),
-  // since: unix seconds; omitted = last 24 h, 0 = full history
-  bankDeposits: (bank, since) => client.get(`/banks/${bank}/deposits`, { params: since == null ? {} : { since } }),
-  handovers: (address, since) => client.get(`/participants/${address}/handovers`, { params: since == null ? {} : { since } }),
+  residentBalances: resident => client.get(`/residents/${resident}/balances`),
+  bankCashBalances: bank => client.get(`/banks/${bank}/cash-balances`),
+  residentCashHistory: (bank, resident) => client.get(`/banks/${bank}/cash-balances/${resident}`),
+  recordCashPayment: (bank, resident, amountRp, note) =>
+    client.post(`/banks/${bank}/cash-payments/${resident}`, { amountRp, note }),
+  // since/until: unix seconds; omitted since = last 24 h, 0 = all history within the 300-row limit.
+  bankDeposits: (bank, since, until) =>
+    client.get(`/banks/${bank}/deposits`, {
+      params: {
+        ...(since == null ? {} : { since }),
+        ...(until == null ? {} : { until }),
+      },
+    }),
+  bankPrices: bank => client.get(`/banks/${bank}/prices`),
+  saveBankPrices: (bank, items) => client.put(`/banks/${bank}/prices`, { items }),
+  createBankMaterial: (bank, name, rpPerKg) => client.post(`/banks/${bank}/materials`, { name, rpPerKg }),
+  removeBankMaterial: (bank, material) => client.delete(`/banks/${bank}/materials/${material}`),
+  restoreBankMaterial: (bank, material) => client.post(`/banks/${bank}/materials/${material}/restore`),
+  handovers: (address, since, until) =>
+    client.get(`/participants/${address}/handovers`, {
+      params: {
+        ...(since == null ? {} : { since }),
+        ...(until == null ? {} : { until }),
+      },
+    }),
 
   // actions (signing)
   getAction: id => client.get(`/actions/${id}`),

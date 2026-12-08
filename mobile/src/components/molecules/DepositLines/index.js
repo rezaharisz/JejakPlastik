@@ -20,7 +20,7 @@ const DepositItemLine = ({ item, code, last = false }) => {
   return (
     <View style={[styles.line, !last && styles.divider]}>
       <View style={styles.flex}>
-        <Text style={labelStyles.normalDarkLabel600}>{materialLabel(t, item.material)}</Text>
+        <Text style={labelStyles.normalDarkLabel600}>{materialLabel(t, item.material, item.materialName)}</Text>
         <Text style={labelStyles.smallGray15Label400}>
           {formatKg(item.grams)} × {formatRupiah(item.rpPerKg)}/kg
         </Text>

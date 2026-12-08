@@ -43,7 +43,7 @@ const LotDetailScreen = ({ navigation }) => {
     <ScreenTemplate title={lot.code} onBack={navigation.goBack}>
       <View style={styles.headRow}>
         <Text style={labelStyles.extraHugeDarkLabel700}>{formatKg(lot.weightGrams)}</Text>
-        <Pill label={materialLabel(t, lot.material)} color={MATERIAL_COLOR[lot.material]} />
+        <Pill label={materialLabel(t, lot.material, lot.materialName)} color={MATERIAL_COLOR[lot.material]} />
         <View style={styles.flex} />
         <Pill label={t(statusLabelKey(status))} tone={STATUS_TONE[status]} />
       </View>
@@ -237,7 +237,11 @@ const LotDetailScreen = ({ navigation }) => {
           </View>
         }>
         <Text style={labelStyles.normalDarkLabel400}>
-          {t('lot.markRecycledDesc', { code: lot.code, weight: formatKg(lot.weightGrams), material: materialLabel(t, lot.material) })}
+          {t('lot.markRecycledDesc', {
+            code: lot.code,
+            weight: formatKg(lot.weightGrams),
+            material: materialLabel(t, lot.material, lot.materialName),
+          })}
         </Text>
         <Gap height={Metrics.spacing.sm} />
         <View style={styles.inline}>

@@ -54,7 +54,7 @@ const AcceptScreen = ({ navigation }) => {
         <Text style={[labelStyles.smallDarkLabel600, labelStyles.monospace]}>{a.lot.code}</Text>
         <View style={styles.inline}>
           <Text style={labelStyles.hugeDarkLabel700}>{formatKg(a.lot.weightGrams)}</Text>
-          <Pill label={materialLabel(t, a.lot.material)} color={MATERIAL_COLOR[a.lot.material]} />
+          <Pill label={materialLabel(t, a.lot.material, a.lot.materialName)} color={MATERIAL_COLOR[a.lot.material]} />
         </View>
         <Text style={labelStyles.smallGray15Label400}>{t('accept.declaredBy', { name: a.lot.holderName })}</Text>
       </View>

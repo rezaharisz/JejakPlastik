@@ -6,14 +6,16 @@ import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { PublicKey } from '@solana/web3.js';
+import { randomBytes } from 'node:crypto';
 import { createChain, newLotId, newNonce, lotPda } from './chain.js';
 import { adminKeypair, feePayerKeypair } from './keys.js';
 import { createActions, depositItems, httpError, priceOf } from './actions.js';
-import { db, now } from './db.js';
+import { DEFAULT_PRICES, db, now } from './db.js';
 import { activeOfferCode, findCode, lotCode, normalizeCode } from './codes.js';
 import { renderTracePage, pageLang, KELURAHAN } from './trace-page.js';
 import { renderLandingPage } from './landing-page.js';
 import { optionalSigner, signedBy } from './auth.js';
+import { bankCashBalances, recordCashPayment, residentCashHistory } from './cash-payments.js';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { fileURLToPath } from 'node:url';
 import { childrenOf, namesOf, packArea, resolvePath, unpackArea } from './regions.js';
@@ -26,6 +28,8 @@ const actions = createActions({ chain, admin: adminKeypair() });
 
 const ROLES = ['RESIDENT', 'BANK_SAMPAH', 'PENGEPUL', 'RECYCLER'];
 const MATERIALS = ['PET', 'HDPE', 'PP', 'LDPE', 'MIXED'];
+const CUSTOM_MATERIAL = /^CUSTOM:[0-9a-f]{64}$/;
+const MAX_DEPOSIT_ITEMS = MATERIALS.length;
 
 const app = new Hono();
 app.use('*', cors());
@@ -56,6 +60,43 @@ const body = async c => {
   }
 };
 const userRow = address => db.prepare('SELECT * FROM users WHERE address = ?').get(address);
+const ensureBankPrices = bank => {
+  const insertPrice = db.prepare(
+    'INSERT OR IGNORE INTO bank_prices (bank, material, rp_per_kg, active, updated_at) VALUES (?, ?, ?, 1, ?)',
+  );
+  const insertHistory = db.prepare(
+    'INSERT INTO bank_price_history (bank, material, rp_per_kg, active, changed_at) VALUES (?, ?, ?, 1, ?)',
+  );
+  const seededAt = now();
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    for (const [material, rpPerKg] of DEFAULT_PRICES) {
+      const result = insertPrice.run(bank, material, rpPerKg, seededAt);
+      if (Number(result.changes) > 0) insertHistory.run(bank, material, rpPerKg, seededAt);
+    }
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+};
+const bankPriceRows = bank => {
+  const rows = db
+    .prepare(
+      'SELECT material, name, rp_per_kg AS rpPerKg, active AS enabled, archived, updated_at AS updatedAt FROM bank_prices WHERE bank = ? ORDER BY rowid',
+    )
+    .all(bank)
+    .map(row => ({ ...row, enabled: Boolean(row.enabled), archived: Boolean(row.archived) }));
+  const history = db
+    .prepare(
+      'SELECT material, rp_per_kg AS rpPerKg, active AS enabled, archived, changed_at AS changedAt FROM bank_price_history WHERE bank = ? ORDER BY changed_at DESC, id DESC',
+    )
+    .all(bank)
+    .map(row => ({ ...row, enabled: Boolean(row.enabled), archived: Boolean(row.archived) }));
+  return rows.map(row => ({ ...row, history: history.filter(change => change.material === row.material) }));
+};
+const materialNameOf = material =>
+  db.prepare('SELECT name FROM bank_prices WHERE material = ? AND name IS NOT NULL LIMIT 1').get(material)?.name ?? null;
 const userView = u =>
   u && {
     address: u.address,
@@ -109,6 +150,7 @@ const publicName = address => {
 const withNames = lot =>
   lot && {
     ...lot,
+    materialName: materialNameOf(lot.material),
     code: lotCode(lot.address),
     holderName: publicName(lot.holder),
     offeredToName: lot.offeredTo ? publicName(lot.offeredTo) : null,
@@ -147,6 +189,147 @@ app.get('/health', async c =>
 
 app.get('/prices', c => c.json(db.prepare('SELECT material, rp_per_kg AS rpPerKg FROM prices').all()));
 
+app.get('/banks/:address/prices', byPath, c => {
+  const bankAddress = c.req.param('address');
+  need(isAddress(bankAddress), 'Invalid address');
+  need(userRow(bankAddress)?.role === 'BANK_SAMPAH', 'Only a bank sampah can manage its item list');
+  ensureBankPrices(bankAddress);
+  return c.json({ items: bankPriceRows(bankAddress) });
+});
+
+app.put('/banks/:address/prices', byPath, async c => {
+  const bankAddress = c.req.param('address');
+  need(isAddress(bankAddress), 'Invalid address');
+  need(userRow(bankAddress)?.role === 'BANK_SAMPAH', 'Only a bank sampah can manage its item list');
+  const b = await body(c);
+  ensureBankPrices(bankAddress);
+  const editable = db.prepare('SELECT material FROM bank_prices WHERE bank = ? AND archived = 0').all(bankAddress);
+  const editableMaterials = new Set(editable.map(item => item.material));
+  need(Array.isArray(b.items) && b.items.length === editableMaterials.size, 'Submit every active catalog item');
+  need(new Set(b.items.map(item => item?.material)).size === editableMaterials.size, 'Each plastic type must be listed once');
+  need(b.items.some(item => item?.enabled === true), 'At least one plastic type must be enabled');
+  b.items.forEach(item => {
+    need(editableMaterials.has(item?.material), 'Invalid material');
+    need(typeof item.enabled === 'boolean', 'Choose whether each plastic type is enabled');
+    need(
+      Number.isSafeInteger(item.rpPerKg) && item.rpPerKg >= 0 && item.rpPerKg <= 1_000_000_000,
+      'Price must be a whole rupiah amount between 0 and 1,000,000,000',
+    );
+    need(!item.enabled || item.rpPerKg > 0, 'Enabled plastic types need a price above zero');
+  });
+
+  const currentPrice = db.prepare('SELECT rp_per_kg, active, archived FROM bank_prices WHERE bank = ? AND material = ?');
+  const savePrice = db.prepare(
+    `INSERT INTO bank_prices (bank, material, rp_per_kg, active, updated_at) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(bank, material) DO UPDATE SET rp_per_kg = excluded.rp_per_kg,
+       active = excluded.active, updated_at = excluded.updated_at`,
+  );
+  const recordChange = db.prepare(
+    'INSERT INTO bank_price_history (bank, material, rp_per_kg, active, archived, changed_at) VALUES (?, ?, ?, ?, 0, ?)',
+  );
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    for (const item of b.items) {
+      const enabled = item.enabled ? 1 : 0;
+      const previous = currentPrice.get(bankAddress, item.material);
+      if (previous && previous.rp_per_kg === item.rpPerKg && previous.active === enabled && !previous.archived) continue;
+      const changedAt = now();
+      savePrice.run(bankAddress, item.material, item.rpPerKg, enabled, changedAt);
+      recordChange.run(bankAddress, item.material, item.rpPerKg, enabled, changedAt);
+    }
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+  return c.json({ items: bankPriceRows(bankAddress) });
+});
+
+app.post('/banks/:address/materials', byPath, async c => {
+  const bankAddress = c.req.param('address');
+  need(isAddress(bankAddress), 'Invalid address');
+  need(userRow(bankAddress)?.role === 'BANK_SAMPAH', 'Only a bank sampah can manage its item list');
+  ensureBankPrices(bankAddress);
+  const b = await body(c);
+  need(typeof b.name === 'string' && b.name.trim().length > 0 && b.name.trim().length <= 40, 'Name must be 1 to 40 characters');
+  need(Number.isSafeInteger(b.rpPerKg) && b.rpPerKg > 0 && b.rpPerKg <= 1_000_000_000, 'Price must be a whole rupiah amount between 1 and 1,000,000,000');
+  const name = b.name.trim();
+  need(!MATERIALS.some(material => material.toLowerCase() === name.toLowerCase()), 'Use a name other than a built-in material code');
+  need(
+    !db.prepare('SELECT 1 FROM bank_prices WHERE bank = ? AND name IS NOT NULL AND name = ? COLLATE NOCASE').get(bankAddress, name),
+    'A plastic type with this name already exists',
+  );
+  let material;
+  do {
+    material = `CUSTOM:${randomBytes(32).toString('hex')}`;
+  } while (db.prepare('SELECT 1 FROM bank_prices WHERE material = ?').get(material));
+  const changedAt = now();
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    db.prepare(
+      'INSERT INTO bank_prices (bank, material, name, rp_per_kg, active, archived, updated_at) VALUES (?, ?, ?, ?, 1, 0, ?)',
+    ).run(bankAddress, material, name, b.rpPerKg, changedAt);
+    db.prepare(
+      'INSERT INTO bank_price_history (bank, material, rp_per_kg, active, archived, changed_at) VALUES (?, ?, ?, 1, 0, ?)',
+    ).run(bankAddress, material, b.rpPerKg, changedAt);
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+  return c.json({ items: bankPriceRows(bankAddress) }, 201);
+});
+
+app.delete('/banks/:address/materials/:material', byPath, c => {
+  const bankAddress = c.req.param('address');
+  const material = c.req.param('material');
+  need(isAddress(bankAddress), 'Invalid address');
+  need(userRow(bankAddress)?.role === 'BANK_SAMPAH', 'Only a bank sampah can manage its item list');
+  need(CUSTOM_MATERIAL.test(material), 'Only custom plastic types can be removed');
+  const item = db.prepare('SELECT rp_per_kg, active, archived FROM bank_prices WHERE bank = ? AND material = ?').get(bankAddress, material);
+  need(item && !item.archived, 'Plastic type not found');
+  if (item.active) {
+    const activeCount = db.prepare('SELECT COUNT(*) AS count FROM bank_prices WHERE bank = ? AND active = 1 AND archived = 0').get(bankAddress).count;
+    need(activeCount > 1, 'Keep at least one plastic type enabled');
+  }
+  const changedAt = now();
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    db.prepare('UPDATE bank_prices SET active = 0, archived = 1, updated_at = ? WHERE bank = ? AND material = ?').run(changedAt, bankAddress, material);
+    db.prepare(
+      'INSERT INTO bank_price_history (bank, material, rp_per_kg, active, archived, changed_at) VALUES (?, ?, ?, 0, 1, ?)',
+    ).run(bankAddress, material, item.rp_per_kg, changedAt);
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+  return c.json({ items: bankPriceRows(bankAddress) });
+});
+
+app.post('/banks/:address/materials/:material/restore', byPath, c => {
+  const bankAddress = c.req.param('address');
+  const material = c.req.param('material');
+  need(isAddress(bankAddress), 'Invalid address');
+  need(userRow(bankAddress)?.role === 'BANK_SAMPAH', 'Only a bank sampah can manage its item list');
+  need(CUSTOM_MATERIAL.test(material), 'Only custom plastic types can be restored');
+  const item = db.prepare('SELECT rp_per_kg, archived FROM bank_prices WHERE bank = ? AND material = ?').get(bankAddress, material);
+  need(item?.archived, 'Removed plastic type not found');
+  const changedAt = now();
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    db.prepare('UPDATE bank_prices SET active = 0, archived = 0, updated_at = ? WHERE bank = ? AND material = ?').run(changedAt, bankAddress, material);
+    db.prepare(
+      'INSERT INTO bank_price_history (bank, material, rp_per_kg, active, archived, changed_at) VALUES (?, ?, ?, 0, 0, ?)',
+    ).run(bankAddress, material, item.rp_per_kg, changedAt);
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+  return c.json({ items: bankPriceRows(bankAddress) });
+});
+
 // Regions: ?parent= '' (provinces), '33' (kab/kota), '33.74' (kecamatan), '33.74.01' (kelurahan/desa)
 app.get('/regions', async c => c.json(await childrenOf(c.req.query('parent') ?? '')));
 app.get('/regions/path/:code', async c => c.json(await resolvePath(c.req.param('code'))));
@@ -175,6 +358,8 @@ app.post('/users', byBody('address'), async c => {
        phone = excluded.phone, kelurahan_code = excluded.kelurahan_code, region_code = excluded.region_code,
        address_line = excluded.address_line, rt = excluded.rt, rw = excluded.rw, postal_code = excluded.postal_code`,
   ).run(b.address, b.role, b.name.trim(), b.orgName?.trim() || null, b.phone.trim(), areaCode, b.regionCode, street.line, street.rt, street.rw, street.postalCode, now());
+
+  if (b.role === 'BANK_SAMPAH') ensureBankPrices(b.address);
 
   // Businesses also need an on-chain Participant; the phone signs, the server co-signs as admin.
   let action = null;
@@ -233,9 +418,9 @@ app.post('/deposits', byBody('bank'), async c => {
   const b = await body(c);
   need(isAddress(b.bank) && isAddress(b.resident), 'Invalid address');
   const items = Array.isArray(b.items) ? b.items : [{ material: b.material, grams: b.grams }];
-  need(items.length >= 1 && items.length <= MATERIALS.length, `A deposit has 1 to ${MATERIALS.length} plastic types`);
+  need(items.length >= 1 && items.length <= MAX_DEPOSIT_ITEMS, `A deposit has 1 to ${MAX_DEPOSIT_ITEMS} plastic types`);
   items.forEach(i => {
-    need(MATERIALS.includes(i?.material), 'Invalid material');
+    need(MATERIALS.includes(i?.material) || CUSTOM_MATERIAL.test(i?.material ?? ''), 'Invalid material');
     need(Number.isInteger(i.grams) && i.grams > 0, 'Weight must be a positive number of grams');
   });
   need(new Set(items.map(i => i.material)).size === items.length, 'Each plastic type only once per deposit');
@@ -243,6 +428,13 @@ app.post('/deposits', byBody('bank'), async c => {
   need(bank?.role === 'BANK_SAMPAH' && bank.on_chain, 'Bank sampah is not registered');
   const resident = userRow(b.resident);
   need(resident?.role === 'RESIDENT', 'Resident is not registered');
+  ensureBankPrices(b.bank);
+  const getBankPrice = db.prepare('SELECT rp_per_kg, active, archived FROM bank_prices WHERE bank = ? AND material = ?');
+  const pricedItems = items.map(item => {
+    const price = getBankPrice.get(b.bank, item.material);
+    need(price?.active && !price.archived, `${item.material} is not accepted by this bank sampah`);
+    return { ...item, rpPerKg: price.rp_per_kg };
+  });
 
   // residentHasPhone=false: printed member card, operator confirms on the resident's behalf.
   const residentSigns = b.residentHasPhone !== false;
@@ -250,7 +442,7 @@ app.post('/deposits', byBody('bank'), async c => {
     bank: b.bank,
     resident: b.resident,
     residentSigns,
-    items: items.map(i => ({ lotId: newLotId().toString('hex'), material: i.material, grams: i.grams })),
+    items: pricedItems.map(i => ({ lotId: newLotId().toString('hex'), material: i.material, grams: i.grams, rpPerKg: i.rpPerKg })),
   };
   const action = await actions.create('DEPOSIT', params, b.bank, { waitForResident: residentSigns });
   return c.json(withDepositInfo(action));
@@ -260,11 +452,23 @@ app.post('/deposits', byBody('bank'), async c => {
 const withDepositInfo = action => {
   if (!action || action.kind !== 'DEPOSIT') return action;
   const items = depositItems(action.params).map(i => {
-    const rpPerKg = priceOf(i.material);
-    return { material: i.material, grams: i.grams, rpPerKg, estimatedRp: Math.round((i.grams / 1000) * rpPerKg) };
+    const rpPerKg = i.rpPerKg ?? priceOf(action.params.bank, i.material);
+    return {
+      material: i.material,
+      materialName: materialNameOf(i.material),
+      grams: i.grams,
+      rpPerKg,
+      estimatedRp: Math.round((i.grams / 1000) * rpPerKg),
+    };
   });
   return {
     ...action,
+    result: action.result
+      ? {
+          ...action.result,
+          items: action.result.items?.map(item => ({ ...item, materialName: materialNameOf(item.material) })),
+        }
+      : action.result,
     bankName: publicName(action.params.bank),
     items,
     estimatedRp: items.reduce((sum, i) => sum + i.estimatedRp, 0),
@@ -281,6 +485,7 @@ app.get('/residents/:address/deposits', byPath, async c => {
       code: lotCode(d.lot),
       bankName: publicName(d.bank),
       material: d.material,
+      materialName: materialNameOf(d.material),
       grams: d.grams,
       amountRp: d.amount_rp,
       confirmedBy: d.confirmed_by,
@@ -290,12 +495,82 @@ app.get('/residents/:address/deposits', byPath, async c => {
   );
 });
 
-app.get('/banks/:address/deposits', byPath, c => {
-  // ?since=<unix seconds> (default: last 24 h; 0 = everything, newest 300 rows).
-  const since = Number(c.req.query('since') ?? now() - 24 * 3600);
+app.get('/residents/:address/balances', byPath, c => {
+  const resident = c.req.param('address');
+  need(isAddress(resident), 'Invalid address');
+  need(userRow(resident)?.role === 'RESIDENT', 'Resident not found');
   const rows = db
-    .prepare('SELECT * FROM deposits WHERE bank = ? AND created_at >= ? ORDER BY created_at DESC, rowid ASC LIMIT 300')
-    .all(c.req.param('address'), since);
+    .prepare(
+      `SELECT d.bank, COALESCE(u.org_name, u.name) AS bankName,
+         SUM(d.amount_rp) AS earnedRp, COALESCE(p.paidRp, 0) AS paidRp,
+         SUM(d.amount_rp) - COALESCE(p.paidRp, 0) AS balanceRp
+       FROM deposits d JOIN users u ON u.address = d.bank
+       LEFT JOIN (
+         SELECT bank, resident, SUM(amount_rp) AS paidRp FROM cash_payments GROUP BY bank, resident
+       ) p ON p.bank = d.bank AND p.resident = d.resident
+       WHERE d.resident = ?
+       GROUP BY d.bank, u.org_name, u.name, p.paidRp
+       ORDER BY bankName COLLATE NOCASE`,
+    )
+    .all(resident);
+  return c.json(rows);
+});
+
+app.get('/banks/:address/cash-balances', byPath, c => {
+  const bank = c.req.param('address');
+  need(isAddress(bank), 'Invalid address');
+  need(userRow(bank)?.role === 'BANK_SAMPAH', 'Only a bank sampah can manage cash payments');
+  return c.json(bankCashBalances(db, bank));
+});
+
+app.get('/banks/:address/cash-balances/:resident', byPath, c => {
+  const bank = c.req.param('address');
+  const resident = c.req.param('resident');
+  need(isAddress(bank), 'Invalid address');
+  need(userRow(bank)?.role === 'BANK_SAMPAH', 'Only a bank sampah can manage cash payments');
+  need(isAddress(resident) && userRow(resident)?.role === 'RESIDENT', 'Resident not found');
+  need(
+    db.prepare('SELECT 1 FROM deposits WHERE bank = ? AND resident = ? LIMIT 1').get(bank, resident),
+    'No deposits found for this resident',
+  );
+  return c.json(residentCashHistory(db, bank, resident));
+});
+
+app.post('/banks/:address/cash-payments/:resident', byPath, async c => {
+  const bank = c.req.param('address');
+  const resident = c.req.param('resident');
+  need(isAddress(bank), 'Invalid address');
+  need(userRow(bank)?.role === 'BANK_SAMPAH', 'Only a bank sampah can record cash payments');
+  need(isAddress(resident) && userRow(resident)?.role === 'RESIDENT', 'Resident not found');
+  const b = await body(c);
+  need(b && typeof b === 'object' && !Array.isArray(b), 'Invalid payment details');
+  need(Number.isSafeInteger(b.amountRp) && b.amountRp > 0 && b.amountRp <= 1_000_000_000, 'Payment must be a whole rupiah amount between 1 and 1,000,000,000');
+  need(b.note === undefined || (typeof b.note === 'string' && b.note.trim().length <= 240), 'Note must be 240 characters or fewer');
+  const result = recordCashPayment(db, {
+    bank,
+    resident,
+    amountRp: b.amountRp,
+    note: b.note?.trim() ?? '',
+    createdBy: bank,
+    createdAt: now(),
+  });
+  return c.json(result, 201);
+});
+
+app.get('/banks/:address/deposits', byPath, c => {
+  // ?since=<unix seconds>&until=<exclusive unix seconds> (default since: last 24 h; max 300 rows).
+  const since = Number(c.req.query('since') ?? now() - 24 * 3600);
+  const untilValue = c.req.query('until');
+  const until = untilValue == null ? null : Number(untilValue);
+  need(Number.isSafeInteger(since) && since >= 0, 'Invalid start date');
+  need(until == null || (Number.isSafeInteger(until) && until > since), 'Invalid end date');
+  const rows = until == null
+    ? db
+        .prepare('SELECT * FROM deposits WHERE bank = ? AND created_at >= ? ORDER BY created_at DESC, rowid ASC LIMIT 300')
+        .all(c.req.param('address'), since)
+    : db
+        .prepare('SELECT * FROM deposits WHERE bank = ? AND created_at >= ? AND created_at < ? ORDER BY created_at DESC, rowid ASC LIMIT 300')
+        .all(c.req.param('address'), since, until);
   // One row per plastic type; rows from the same deposit share `tx`.
   return c.json(
     rows.map(d => ({
@@ -303,6 +578,7 @@ app.get('/banks/:address/deposits', byPath, c => {
       code: lotCode(d.lot),
       residentName: userRow(d.resident)?.name,
       material: d.material,
+      materialName: materialNameOf(d.material),
       grams: d.grams,
       rpPerKg: d.rp_per_kg,
       amountRp: d.amount_rp,
@@ -314,16 +590,27 @@ app.get('/banks/:address/deposits', byPath, c => {
 });
 
 // Handovers a pengepul/recycler (or bank sampah) received or handed over, newest first.
-// ?since=<unix seconds> (default 0 = everything, newest 300 rows).
+// ?since=<unix seconds>&until=<exclusive unix seconds> (default since 0; max 300 rows).
 app.get('/participants/:address/handovers', byPath, async c => {
   const address = c.req.param('address');
   const since = Number(c.req.query('since') ?? 0);
-  const rows = db
-    .prepare(
-      `SELECT * FROM handovers WHERE (from_addr = ? OR to_addr = ?) AND created_at >= ?
-       ORDER BY created_at DESC, id DESC LIMIT 300`,
-    )
-    .all(address, address, since);
+  const untilValue = c.req.query('until');
+  const until = untilValue == null ? null : Number(untilValue);
+  need(Number.isSafeInteger(since) && since >= 0, 'Invalid start date');
+  need(until == null || (Number.isSafeInteger(until) && until > since), 'Invalid end date');
+  const rows = until == null
+    ? db
+        .prepare(
+          `SELECT * FROM handovers WHERE (from_addr = ? OR to_addr = ?) AND created_at >= ?
+           ORDER BY created_at DESC, id DESC LIMIT 300`,
+        )
+        .all(address, address, since)
+    : db
+        .prepare(
+          `SELECT * FROM handovers WHERE (from_addr = ? OR to_addr = ?) AND created_at >= ? AND created_at < ?
+           ORDER BY created_at DESC, id DESC LIMIT 300`,
+        )
+        .all(address, address, since, until);
   // Rows saved before the material column existed: read it from the Lot once and keep it.
   const fill = db.prepare('UPDATE handovers SET material = ? WHERE lot = ? AND material IS NULL');
   for (const lotAddress of new Set(rows.filter(r => !r.material).map(r => r.lot))) {
@@ -342,6 +629,7 @@ app.get('/participants/:address/handovers', byPath, async c => {
         direction: incoming ? 'in' : 'out',
         counterpartName: publicName(incoming ? h.from_addr : h.to_addr),
         material: h.material,
+        materialName: materialNameOf(h.material),
         grams: h.grams,
         declaredGrams: h.declared_grams,
         tx: h.tx,
@@ -560,7 +848,15 @@ const kelurahanStats = () =>
     .all()
     .map(r => {
       const area = areaOf(r);
-      return { code: r.code, material: r.material, grams: r.grams, deposits: r.deposits, name: area.kelurahan, kecamatan: area.kecamatan };
+      return {
+        code: r.code,
+        material: r.material,
+        materialName: materialNameOf(r.material),
+        grams: r.grams,
+        deposits: r.deposits,
+        name: area.kelurahan,
+        kecamatan: area.kecamatan,
+      };
     });
 
 app.get('/stats/kelurahan', c => c.json(kelurahanStats()));

@@ -17,6 +17,9 @@ export default StyleSheet.create({
     borderColor: variable.color.primary,
     backgroundColor: variable.color.primarySoft,
   },
+  cardDisabled: {
+    opacity: variable.disabledOpacity,
+  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

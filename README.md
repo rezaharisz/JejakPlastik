@@ -14,7 +14,7 @@ Residents and operators never hold SOL or see a wallet: the server pays every fe
 | | |
 | --- | --- |
 | Live demo | https://jejakplastik-production.up.railway.app (landing page; public trace page at [`/t`](https://jejakplastik-production.up.railway.app/t)) |
-| Android APK | [Download from Google Drive](https://drive.google.com/file/d/1kkEr1r0ohQLOiJZWT69qvzzBmo38rP5y/view?usp=sharing) (sideload; allow installing unknown apps) |
+| Android APK | [Download from Google Drive](https://drive.google.com/file/d/1EO1GTvYvx9apS1_VfJCbow3FRVOyHflW/view?usp=sharing) (sideload; allow installing unknown apps) |
 | Network | Solana **devnet** |
 
 ## Devnet deployment
@@ -34,8 +34,12 @@ resident ──deposit──▶ bank sampah ──handover──▶ pengepul ─
             (both sign)            (re-weigh, both sign)   (re-weigh, both sign)
 ```
 
-1. **Deposit.** The bank sampah scans the resident's QR and enters the weight for each plastic type.
-   Each type becomes its own Lot, all in one transaction, which the resident confirms on their phone.
+1. **Deposit.** The bank sampah scans the resident's QR, chooses an accepted plastic type and enters
+   its weight. Bank Sampah users manage accepted types and per-kg prices in the app, and can add
+   custom types or archive them without losing historical labels. Up to five types can be recorded
+   per visit. Each type becomes its own Lot, recorded in one transaction the resident confirms on
+   their phone. Savings are tracked separately per bank sampah, and each deposit keeps the price
+   that was active when recorded.
 2. **Merge / split.** Operators combine small Lots into one bigger Lot (or split one) before selling.
    A merged Lot keeps links to all its parent Lots.
 3. **Handover.** The sender offers a Lot to a receiver with a one-time QR or typed short code. The
@@ -63,6 +67,12 @@ Accounts: `Config`, `Participant` (PDA per wallet), `Lot` (PDA per Lot id). A Lo
 `u32`: the 10-digit Kepmendagri kelurahan code packed reversibly as provinsi 7 bits | kab/kota 7 |
 kecamatan 7 | kelurahan/desa 1 | number 10 (`packArea` / `unpackArea` in
 [server/src/regions.js](server/src/regions.js)). `0xFFFFFFFF` means mixed areas after a merge.
+
+The five built-in `Material` variants keep their existing on-chain tags. A custom type adds a
+32-byte ID as a new, appended variant; its human-readable name stays in the server catalog. New
+Lots therefore need 32 more allocated bytes. The source, generated IDL, and devnet program support
+custom types. The upgraded devnet program, the hosted API and the current APK all support custom
+types. The project is currently using devnet; no mainnet deployment has been made.
 
 ### Solana libraries used
 
@@ -166,6 +176,9 @@ npm run android                 # builds, installs and opens on the emulator / c
 - `npm run android:release` builds a release APK (JS bundled in, no Metro) for the flavor set up
   last, into `mobile/dist/`. It is signed with the debug key: fine for demo phones, not for the Play
   Store. For the hosted server: `npm run android:setup:prod`, then `npm run android:release`.
+- `npm run set-version` adds 1 to the build number (Android versionCode / iOS buildNumber);
+  `npm run set-version -- 1.1.0` sets the app version instead, and `--build <n>` sets the build
+  number. Run the setup command again afterwards.
 - `npm run clean:android` removes `android/` to start over. `android/` and `.native-config.json`
   are generated; change `app.config.js` and rerun the setup command.
 - Run Metro from a normal terminal. With `CI=1` Metro does not watch files.

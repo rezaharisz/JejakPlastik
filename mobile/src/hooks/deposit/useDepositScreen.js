@@ -34,17 +34,22 @@ export const useDepositScreen = () => {
 
   useEffect(() => {
     unmounted.current = false;
-    Promise.all([api.getUser(resident), api.prices()])
-      .then(([user, list]) => {
+    Promise.all([api.getUser(resident), api.bankPrices(bank)])
+      .then(([user, catalog]) => {
         if (user.role !== constants.role.resident) throw new Error('Resident is not registered');
         setResidentUser(user);
-        setPrices(list);
+        const available = catalog.items.filter(item => item.enabled && !item.archived);
+        setPrices(available);
+        setWeights(current => {
+          const selected = Object.keys(current).filter(material => available.some(item => item.material === material));
+          return selected.length ? current : available[0] ? { [available[0].material]: '' } : {};
+        });
       })
       .catch(setLoadError);
     return () => {
       unmounted.current = true;
     };
-  }, [resident]);
+  }, [bank, resident]);
 
   const toggleMaterial = material =>
     setWeights(prev => {
@@ -60,11 +65,18 @@ export const useDepositScreen = () => {
     .filter(p => p.material in weights)
     .map(p => {
       const grams = kgInputToGrams(weights[p.material]);
-      return { material: p.material, grams, rpPerKg: p.rpPerKg, estimatedRp: Math.round((grams / 1000) * p.rpPerKg) };
+      return {
+        material: p.material,
+        materialName: p.name,
+        grams,
+        rpPerKg: p.rpPerKg,
+        estimatedRp: Math.round((grams / 1000) * p.rpPerKg),
+      };
     });
   const grams = items.reduce((sum, i) => sum + i.grams, 0);
   const estimatedRp = items.reduce((sum, i) => sum + i.estimatedRp, 0);
   const canSubmit = items.length > 0 && items.every(i => i.grams > 0);
+  const selectedCount = prices.filter(item => item.material in weights).length;
 
   const onSubmit = async () => {
     if (!canSubmit) return;
@@ -110,6 +122,8 @@ export const useDepositScreen = () => {
     loadError,
     prices,
     weights,
+    selectedCount,
+    canSelectMore: selectedCount < constants.maxDepositTypes,
     toggleMaterial,
     setWeight,
     items,

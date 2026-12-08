@@ -1,4 +1,4 @@
-// Decorators are needed by WatermelonDB models (same setup as scwms-app).
+// Decorators are needed by WatermelonDB models.
 module.exports = function (api) {
   api.cache(true);
   return {

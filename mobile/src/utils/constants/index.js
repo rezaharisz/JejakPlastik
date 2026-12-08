@@ -47,6 +47,7 @@ export default {
 
   // Same as TOLERANCE_BPS in the program (3%): a bigger difference flags the handover.
   weightTolerance: 0.03,
+  maxDepositTypes: 5,
 
   variableLength: Object.freeze({
     nameMax: 60,

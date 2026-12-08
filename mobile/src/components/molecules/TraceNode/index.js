@@ -31,7 +31,7 @@ const TraceNode = ({ node, childrenKey, highlight }) => {
         </View>
         <View style={styles.row}>
           <Text style={labelStyles.mediumDarkLabel700}>{formatKg(node.weightGrams)}</Text>
-          <Pill label={materialLabel(t, node.material)} color={MATERIAL_COLOR[node.material]} />
+          <Pill label={materialLabel(t, node.material, node.materialName)} color={MATERIAL_COLOR[node.material]} />
         </View>
         <View style={styles.meta}>
           {node.originAreaName ? (

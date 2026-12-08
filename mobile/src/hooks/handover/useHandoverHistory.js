@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import api from '../../api';
 import { Routes } from '../../navigators/config/routes';
 import { groupByDay } from '../../utils/deposit';
+import { useDateRangeFilter } from '../useDateRangeFilter';
 
 // Pengepul / recycler "Transactions" tab: every Lot they received or handed over, grouped by
 // day, newest first. Reloads whenever the tab is opened.
@@ -15,15 +16,19 @@ export const useHandoverHistory = () => {
   const [rows, setRows] = useState(null); // null = first load
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
+  const dateRange = useDateRangeFilter(() => {
+    setRows(null);
+    setError(null);
+  });
 
   const load = useCallback(async () => {
     try {
-      setRows(await api.handovers(address));
+      setRows(await api.handovers(address, dateRange.fromTimestamp, dateRange.untilTimestamp));
       setError(null);
     } catch (e) {
       setError(e);
     }
-  }, [address]);
+  }, [address, dateRange.fromTimestamp, dateRange.untilTimestamp]);
 
   useFocusEffect(
     useCallback(() => {
@@ -47,6 +52,7 @@ export const useHandoverHistory = () => {
         : date.toLocaleDateString(i18n.language, { weekday: 'long', day: 'numeric', month: 'long' });
 
   return {
+    ...dateRange,
     days: rows ? groupByDay(rows, dayTitle) : null,
     error,
     refreshing,

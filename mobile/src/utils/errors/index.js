@@ -18,6 +18,7 @@ const KNOWN = [
   ['Receiver is not registered', 'api.receiverNotRegistered'],
   ['Resident is not registered', 'api.residentNotRegistered'],
   ['Bank sampah is not registered', 'api.bankNotRegistered'],
+  ['is not accepted by this bank sampah', 'api.materialUnavailable'],
   ['another role', 'api.otherRole'],
   ['already used by another account', 'api.phoneTaken'],
   ['Address is required', 'address.streetRequired'],

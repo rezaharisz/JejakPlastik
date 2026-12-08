@@ -1,9 +1,14 @@
 // APP_ENV picks the build flavor: staging (default) or prod. It is set by the npm scripts
-// (npm run android:setup:<staging|prod>, then npm run android), like scwms-app.
+// (npm run android:setup:<staging|prod>, then npm run android).
 //   staging -> com.rezadev.jejakplastikbeta, "JejakPlastik Beta", icon with a BETA badge
 //   prod    -> com.rezadev.jejakplastik,     "JejakPlastik"
 // Icons are rendered from src/assets/app-icons/logo-mark.js with `npm run icons`.
 const APP_ENV = process.env.APP_ENV ?? 'staging';
+
+// App version and build number (Android versionCode / iOS buildNumber), shared by both flavors.
+// Change them with `npm run set-version` (scripts/change-version.js), not by hand.
+const VERSION = '1.0.0';
+const BUILD_NUMBER = 2;
 const ICONS = './src/assets/app-icons';
 
 const FLAVORS = {
@@ -35,16 +40,18 @@ module.exports = {
     name: flavor.name,
     slug: 'jejakplastik',
     scheme: flavor.scheme,
-    version: '1.0.0',
+    version: VERSION,
     orientation: 'portrait',
     icon: flavor.icon,
     userInterfaceStyle: 'light',
     ios: {
       supportsTablet: false,
       bundleIdentifier: flavor.bundleId,
+      buildNumber: String(BUILD_NUMBER),
     },
     android: {
       package: flavor.bundleId,
+      versionCode: BUILD_NUMBER,
       icon: flavor.icon,
       adaptiveIcon: {
         foregroundImage: flavor.adaptiveIcon,

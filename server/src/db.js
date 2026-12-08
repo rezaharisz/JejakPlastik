@@ -4,6 +4,14 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { DATA_DIR } from './paths.js';
 
+export const DEFAULT_PRICES = Object.freeze([
+  ['PET', 3000],
+  ['HDPE', 2500],
+  ['PP', 1500],
+  ['LDPE', 500],
+  ['MIXED', 300],
+]);
+
 mkdirSync(DATA_DIR, { recursive: true });
 export const db = new DatabaseSync(join(DATA_DIR, 'jejakplastik.db'));
 
@@ -22,11 +30,35 @@ db.exec(`
     created_at     INTEGER NOT NULL
   );
 
-  -- Price per kg per material (demo values; each bank sampah sets its own in a real product)
+  -- Default material prices retained for older clients and as initial values for each bank.
   CREATE TABLE IF NOT EXISTS prices (
     material   TEXT PRIMARY KEY,
     rp_per_kg  INTEGER NOT NULL
   );
+
+  CREATE TABLE IF NOT EXISTS bank_prices (
+    bank        TEXT NOT NULL,
+    material    TEXT NOT NULL,
+    name        TEXT,
+    rp_per_kg   INTEGER NOT NULL,
+    active      INTEGER NOT NULL DEFAULT 1,
+    archived    INTEGER NOT NULL DEFAULT 0,
+    updated_at  INTEGER NOT NULL,
+    PRIMARY KEY (bank, material)
+  );
+  CREATE INDEX IF NOT EXISTS bank_prices_bank ON bank_prices(bank);
+  CREATE INDEX IF NOT EXISTS bank_prices_material ON bank_prices(material);
+
+  CREATE TABLE IF NOT EXISTS bank_price_history (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    bank        TEXT NOT NULL,
+    material    TEXT NOT NULL,
+    rp_per_kg   INTEGER NOT NULL,
+    active      INTEGER NOT NULL,
+    archived    INTEGER NOT NULL DEFAULT 0,
+    changed_at  INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS bank_price_history_bank ON bank_price_history(bank, material, changed_at DESC);
 
   CREATE TABLE IF NOT EXISTS deposits (
     lot          TEXT PRIMARY KEY,
@@ -40,6 +72,21 @@ db.exec(`
     tx           TEXT NOT NULL,
     created_at   INTEGER NOT NULL
   );
+  CREATE INDEX IF NOT EXISTS deposits_resident_created ON deposits(resident, created_at DESC);
+  CREATE INDEX IF NOT EXISTS deposits_bank_created ON deposits(bank, created_at DESC);
+
+  CREATE TABLE IF NOT EXISTS cash_payments (
+    id          TEXT PRIMARY KEY,
+    bank        TEXT NOT NULL,
+    resident    TEXT NOT NULL,
+    kind        TEXT NOT NULL CHECK (kind IN ('PAYMENT', 'ADJUSTMENT')),
+    amount_rp   INTEGER NOT NULL CHECK (amount_rp != 0),
+    note        TEXT NOT NULL DEFAULT '',
+    related_id  TEXT,
+    created_by  TEXT NOT NULL,
+    created_at  INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS cash_payments_bank_resident ON cash_payments(bank, resident, created_at DESC);
 
   -- kind LOT: permanent trace code for a Lot. kind OFFER: one-time handover code (has nonce).
   CREATE TABLE IF NOT EXISTS short_codes (
@@ -108,6 +155,15 @@ db.exec(`
   );
 `);
 
+// Custom material names remain attached to archived IDs so existing Lots keep their labels.
+const bankPriceColumns = db.prepare('PRAGMA table_info(bank_prices)').all().map(c => c.name);
+if (!bankPriceColumns.includes('name')) db.exec('ALTER TABLE bank_prices ADD COLUMN name TEXT');
+if (!bankPriceColumns.includes('archived')) db.exec('ALTER TABLE bank_prices ADD COLUMN archived INTEGER NOT NULL DEFAULT 0');
+const bankPriceHistoryColumns = db.prepare('PRAGMA table_info(bank_price_history)').all().map(c => c.name);
+if (!bankPriceHistoryColumns.includes('archived')) {
+  db.exec('ALTER TABLE bank_price_history ADD COLUMN archived INTEGER NOT NULL DEFAULT 0');
+}
+
 // Migration: real kelurahan codes (Kepmendagri, e.g. 33.74.01.1001). kelurahan_code keeps the
 // packed on-chain number; region_code is the readable code. Older rows keep their demo code only.
 const userColumns = db.prepare('PRAGMA table_info(users)').all().map(c => c.name);
@@ -127,6 +183,6 @@ db.exec('CREATE INDEX IF NOT EXISTS handovers_from ON handovers(from_addr, creat
 db.exec('CREATE INDEX IF NOT EXISTS handovers_to ON handovers(to_addr, created_at)');
 
 const seedPrice = db.prepare('INSERT OR IGNORE INTO prices (material, rp_per_kg) VALUES (?, ?)');
-for (const [m, p] of [['PET', 3000], ['HDPE', 2500], ['PP', 1500], ['LDPE', 500], ['MIXED', 300]]) seedPrice.run(m, p);
+for (const [material, rpPerKg] of DEFAULT_PRICES) seedPrice.run(material, rpPerKg);
 
 export const now = () => Math.floor(Date.now() / 1000);

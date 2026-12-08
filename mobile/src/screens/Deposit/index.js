@@ -14,6 +14,7 @@ import { errorMessage } from '../../utils/errors';
 import { formatKg, formatRupiah } from '../../utils/converter';
 import { materialLabel } from '../../utils/lot';
 import { areaLabel } from '../../utils/region';
+import constants from '../../utils/constants';
 import labelStyles from '../../styles/label-styles';
 import variable from '../../styles/variable';
 import { Metrics } from '../../styles/metrics';
@@ -113,18 +114,24 @@ const DepositScreen = ({ navigation }) => {
 
       <Text style={labelStyles.smallDarkLabel500}>{t('deposit.material')}</Text>
       <Text style={labelStyles.tinyGray15Label400}>{t('deposit.materialHint')}</Text>
+      {d.selectedCount >= constants.maxDepositTypes ? (
+        <Text style={[labelStyles.tinyGray15Label400, styles.maxTypesHint]}>{t('deposit.maxTypesReached')}</Text>
+      ) : null}
       <Gap height={Metrics.spacing.sm} />
       <View style={styles.options}>
         {d.prices.map(p => {
           const item = d.items.find(i => i.material === p.material);
+          const selected = p.material in d.weights;
           return (
             <MaterialOption
               key={p.material}
               code={p.material}
+              materialName={p.name}
               rpPerKg={p.rpPerKg}
-              selected={p.material in d.weights}
+              selected={selected}
+              disabled={!selected && !d.canSelectMore}
               onPress={() => {
-                setJustTicked(p.material in d.weights ? null : p.material);
+                setJustTicked(selected ? null : p.material);
                 d.toggleMaterial(p.material);
               }}>
               <View style={styles.weightRow}>
@@ -137,7 +144,7 @@ const DepositScreen = ({ navigation }) => {
                     keyboardType="decimal-pad"
                     autoFocus={justTicked === p.material}
                     style={[labelStyles.largeDarkLabel700, styles.weightInput]}
-                    accessibilityLabel={t('deposit.weightFor', { material: materialLabel(t, p.material) })}
+                    accessibilityLabel={t('deposit.weightFor', { material: materialLabel(t, p.material, p.name) })}
                   />
                   <Text style={labelStyles.normalGray15Label500}>kg</Text>
                 </View>

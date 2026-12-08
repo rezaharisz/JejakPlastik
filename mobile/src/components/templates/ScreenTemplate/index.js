@@ -11,8 +11,8 @@ import styles from './styles';
 
 // Page layout: safe area, title/subtitle, scrollable body (with optional pull-to-refresh) and a
 // footer pinned to the bottom.
-// With `onBack` the back button and title form a fixed header above the scroll (like scwms-app's
-// HeaderBack); without it (tab screens) the title is a large heading that scrolls with the page.
+// With `onBack` the back button and title form a fixed header above the scroll;
+// without it (tab screens) the title is a large heading that scrolls with the page.
 const ScreenTemplate = ({
   title,
   subtitle,
@@ -32,7 +32,7 @@ const ScreenTemplate = ({
   // No footer: the page itself must end above the navigation bar.
   const bottomPad = { paddingBottom: contentStyle.paddingBottom + (footer ? 0 : bottomInset) };
 
-  // Scrolls the focused input above the keyboard (same component scwms-app uses).
+  // Scrolls the focused input above the keyboard.
   const Body = scroll ? KeyboardAwareScrollView : View;
   const scrollProps = scroll
     ? {
