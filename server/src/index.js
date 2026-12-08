@@ -15,6 +15,7 @@ import { activeOfferCode, findCode, lotCode, normalizeCode } from './codes.js';
 import { renderTracePage, pageLang, KELURAHAN } from './trace-page.js';
 import { renderLandingPage } from './landing-page.js';
 import { optionalSigner, signedBy } from './auth.js';
+import { bankCashBalances, recordCashPayment, residentCashHistory } from './cash-payments.js';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { fileURLToPath } from 'node:url';
 import { childrenOf, namesOf, packArea, resolvePath, unpackArea } from './regions.js';
@@ -500,12 +501,60 @@ app.get('/residents/:address/balances', byPath, c => {
   need(userRow(resident)?.role === 'RESIDENT', 'Resident not found');
   const rows = db
     .prepare(
-      `SELECT d.bank, COALESCE(u.org_name, u.name) AS bankName, SUM(d.amount_rp) AS balanceRp
+      `SELECT d.bank, COALESCE(u.org_name, u.name) AS bankName,
+         SUM(d.amount_rp) AS earnedRp, COALESCE(p.paidRp, 0) AS paidRp,
+         SUM(d.amount_rp) - COALESCE(p.paidRp, 0) AS balanceRp
        FROM deposits d JOIN users u ON u.address = d.bank
-       WHERE d.resident = ? GROUP BY d.bank ORDER BY bankName COLLATE NOCASE`,
+       LEFT JOIN (
+         SELECT bank, resident, SUM(amount_rp) AS paidRp FROM cash_payments GROUP BY bank, resident
+       ) p ON p.bank = d.bank AND p.resident = d.resident
+       WHERE d.resident = ?
+       GROUP BY d.bank, u.org_name, u.name, p.paidRp
+       ORDER BY bankName COLLATE NOCASE`,
     )
     .all(resident);
   return c.json(rows);
+});
+
+app.get('/banks/:address/cash-balances', byPath, c => {
+  const bank = c.req.param('address');
+  need(isAddress(bank), 'Invalid address');
+  need(userRow(bank)?.role === 'BANK_SAMPAH', 'Only a bank sampah can manage cash payments');
+  return c.json(bankCashBalances(db, bank));
+});
+
+app.get('/banks/:address/cash-balances/:resident', byPath, c => {
+  const bank = c.req.param('address');
+  const resident = c.req.param('resident');
+  need(isAddress(bank), 'Invalid address');
+  need(userRow(bank)?.role === 'BANK_SAMPAH', 'Only a bank sampah can manage cash payments');
+  need(isAddress(resident) && userRow(resident)?.role === 'RESIDENT', 'Resident not found');
+  need(
+    db.prepare('SELECT 1 FROM deposits WHERE bank = ? AND resident = ? LIMIT 1').get(bank, resident),
+    'No deposits found for this resident',
+  );
+  return c.json(residentCashHistory(db, bank, resident));
+});
+
+app.post('/banks/:address/cash-payments/:resident', byPath, async c => {
+  const bank = c.req.param('address');
+  const resident = c.req.param('resident');
+  need(isAddress(bank), 'Invalid address');
+  need(userRow(bank)?.role === 'BANK_SAMPAH', 'Only a bank sampah can record cash payments');
+  need(isAddress(resident) && userRow(resident)?.role === 'RESIDENT', 'Resident not found');
+  const b = await body(c);
+  need(b && typeof b === 'object' && !Array.isArray(b), 'Invalid payment details');
+  need(Number.isSafeInteger(b.amountRp) && b.amountRp > 0 && b.amountRp <= 1_000_000_000, 'Payment must be a whole rupiah amount between 1 and 1,000,000,000');
+  need(b.note === undefined || (typeof b.note === 'string' && b.note.trim().length <= 240), 'Note must be 240 characters or fewer');
+  const result = recordCashPayment(db, {
+    bank,
+    resident,
+    amountRp: b.amountRp,
+    note: b.note?.trim() ?? '',
+    createdBy: bank,
+    createdAt: now(),
+  });
+  return c.json(result, 201);
 });
 
 app.get('/banks/:address/deposits', byPath, c => {

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
-test('existing bank catalog databases gain custom names and archive history', async () => {
+test('existing databases gain catalog archives and cash payment ledger schema', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'jejakplastik-db-'));
   process.env.DATA_DIR = dataDir;
   const legacy = new DatabaseSync(join(dataDir, 'jejakplastik.db'));
@@ -30,6 +30,7 @@ test('existing bank catalog databases gain custom names and archive history', as
     assert.ok(bankPriceColumns.includes('name'));
     assert.ok(bankPriceColumns.includes('archived'));
     assert.ok(historyColumns.includes('archived'));
+    assert.ok(db.prepare('PRAGMA table_info(cash_payments)').all().some(column => column.name === 'related_id'));
     assert.equal(db.prepare('SELECT material FROM prices WHERE material = ?').get('PET').material, 'PET');
   } finally {
     db?.close();

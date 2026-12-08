@@ -26,8 +26,14 @@ client.interceptors.request.use(async config => {
 client.interceptors.response.use(
   response => response.data,
   error => {
+    const responseStatus = error.response?.status;
     const message =
-      error.response?.data?.error ?? (error.code === 'ECONNABORTED' ? 'timeout' : 'network');
+      error.response?.data?.error ??
+      (error.response
+        ? `HTTP ${responseStatus}${error.response.statusText ? ` ${error.response.statusText}` : ''}`
+        : error.code === 'ECONNABORTED'
+          ? 'timeout'
+          : 'network');
     return Promise.reject(
       Object.assign(new Error(message), {
         status: error.response?.status,
@@ -64,6 +70,10 @@ export default {
   pendingDeposits: resident => client.get(`/residents/${resident}/pending`),
   residentDeposits: resident => client.get(`/residents/${resident}/deposits`),
   residentBalances: resident => client.get(`/residents/${resident}/balances`),
+  bankCashBalances: bank => client.get(`/banks/${bank}/cash-balances`),
+  residentCashHistory: (bank, resident) => client.get(`/banks/${bank}/cash-balances/${resident}`),
+  recordCashPayment: (bank, resident, amountRp, note) =>
+    client.post(`/banks/${bank}/cash-payments/${resident}`, { amountRp, note }),
   // since/until: unix seconds; omitted since = last 24 h, 0 = all history within the 300-row limit.
   bankDeposits: (bank, since, until) =>
     client.get(`/banks/${bank}/deposits`, {

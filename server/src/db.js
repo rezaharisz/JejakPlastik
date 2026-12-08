@@ -75,6 +75,19 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS deposits_resident_created ON deposits(resident, created_at DESC);
   CREATE INDEX IF NOT EXISTS deposits_bank_created ON deposits(bank, created_at DESC);
 
+  CREATE TABLE IF NOT EXISTS cash_payments (
+    id          TEXT PRIMARY KEY,
+    bank        TEXT NOT NULL,
+    resident    TEXT NOT NULL,
+    kind        TEXT NOT NULL CHECK (kind IN ('PAYMENT', 'ADJUSTMENT')),
+    amount_rp   INTEGER NOT NULL CHECK (amount_rp != 0),
+    note        TEXT NOT NULL DEFAULT '',
+    related_id  TEXT,
+    created_by  TEXT NOT NULL,
+    created_at  INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS cash_payments_bank_resident ON cash_payments(bank, resident, created_at DESC);
+
   -- kind LOT: permanent trace code for a Lot. kind OFFER: one-time handover code (has nonce).
   CREATE TABLE IF NOT EXISTS short_codes (
     code       TEXT PRIMARY KEY,

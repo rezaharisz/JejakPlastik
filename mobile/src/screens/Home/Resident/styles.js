@@ -13,6 +13,10 @@ export default StyleSheet.create({
     alignItems: 'center',
     gap: Metrics.spacing.sm,
   },
+  balanceCopy: {
+    flex: 1,
+    gap: Metrics.spacing.xs,
+  },
   balanceIcon: {
     width: Metrics.icon.xl + Metrics.spacing.xs,
     height: Metrics.icon.xl + Metrics.spacing.xs,
@@ -21,18 +25,36 @@ export default StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: variable.color.secondary,
   },
+  bankBalanceEntry: {
+    paddingVertical: Metrics.spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255,255,255,0.2)',
+  },
   bankBalanceRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: Metrics.spacing.md,
-    paddingVertical: Metrics.spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.2)',
+    marginBottom: Metrics.spacing.xs,
   },
   bankBalanceLast: {
     borderBottomWidth: 0,
     paddingBottom: 0,
+  },
+  owedAmount: {
+    alignItems: 'flex-end',
+  },
+  viewAllBalances: {
+    marginTop: Metrics.spacing.xs,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255,255,255,0.2)',
+    paddingTop: Metrics.paddingVertical.outer,
+  },
+  viewAllContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Metrics.spacing.xs,
   },
   bankName: {
     flex: 1,

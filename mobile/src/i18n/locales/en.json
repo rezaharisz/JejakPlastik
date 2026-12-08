@@ -72,9 +72,10 @@
     "phoneTaken": "This phone number is already used by another account."
   },
   "home": {
-    "balanceNote": "A record of what each bank sampah owes you. Cash is paid by the bank.",
+    "balanceNote": "Track what you have earned, what each bank sampah has paid in cash, and what is still owed.",
     "savingsTitle": "Savings by bank sampah",
-    "savingsHint": "Your recorded balance is kept separate at each bank sampah",
+    "balanceBreakdown": "Earned {{earned}} · Cash paid {{paid}}",
+    "viewAllBalances": "View all bank balances",
     "noSavings": "Your savings will appear here after your first deposit.",
     "myDeposits": "My deposits",
     "myDepositsHint": "Tap a deposit to see where the plastic went",
@@ -109,6 +110,29 @@
     "inStock_one": "In stock {{weight}} ({{count}} Lot)",
     "inStock_other": "In stock {{weight}} ({{count}} Lots)",
     "typeCode": "No camera? Type the handover code"
+  },
+  "cash": {
+    "title": "Cash payments",
+    "subtitle": "Record cash paid to residents and see what is still owed.",
+    "bankOnly": "Only Bank Sampah accounts can manage cash payments.",
+    "noResidents": "No resident balances yet",
+    "noResidentsDesc": "Residents with confirmed deposits will appear here.",
+    "remainingBalance": "Still owed",
+    "earned": "Earned",
+    "paid": "Cash paid",
+    "stillOwed": "Still owed",
+    "recordPayment": "Record cash payment",
+    "paymentAmount": "Amount paid (Rp)",
+    "maximumPayment": "Maximum payment: {{amount}}",
+    "noteOptional": "Note (optional)",
+    "noteHint": "For example, payment reference",
+    "paymentHistory": "Payment history",
+    "noPayments": "No cash payments recorded yet.",
+    "fullyPaid": "Fully paid — no cash payment is due.",
+    "cashPayment": "Cash payment",
+    "adjustment": "Correction",
+    "paymentSavedTitle": "Cash payment recorded",
+    "paymentSavedDesc": "{{amount}} recorded as paid."
   },
   "handovers": {
     "tab": "Transactions",

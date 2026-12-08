@@ -14,6 +14,8 @@ export const Routes = Object.freeze({
   ProfileScreen: 'ProfileScreen',
   ChangePasswordScreen: 'ChangePasswordScreen',
   BankItemsScreen: 'BankItemsScreen', // Bank Sampah: manage accepted materials and prices
+  BankCashPaymentsScreen: 'BankCashPaymentsScreen', // Bank Sampah: record cash paid to residents
+  ResidentSavingsScreen: 'ResidentSavingsScreen', // Resident: savings by Bank Sampah
   ScanScreen: 'ScanScreen', // pengepul, recycler: type a handover code (+ how it works)
   DepositScreen: 'DepositScreen', // params: { resident }
   DepositDetailScreen: 'DepositDetailScreen', // params: { deposit } (one group from utils/deposit)

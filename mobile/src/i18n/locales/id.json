@@ -72,9 +72,10 @@
     "phoneTaken": "Nomor HP ini sudah dipakai akun lain."
   },
   "home": {
-    "balanceNote": "Catatan jumlah yang menjadi hak Anda di setiap bank sampah. Uang dibayar oleh bank.",
+    "balanceNote": "Lihat hasil setoran, uang tunai yang dibayarkan setiap bank sampah, dan jumlah yang masih belum dibayar.",
     "savingsTitle": "Tabungan per bank sampah",
-    "savingsHint": "Saldo Anda dicatat terpisah di setiap bank sampah",
+    "balanceBreakdown": "Hasil setoran {{earned}} · Dibayar tunai {{paid}}",
+    "viewAllBalances": "Lihat semua saldo bank sampah",
     "noSavings": "Tabungan akan muncul di sini setelah setoran pertama.",
     "myDeposits": "Setoran saya",
     "myDepositsHint": "Ketuk setoran untuk melihat ke mana plastiknya pergi",
@@ -109,6 +110,29 @@
     "inStock_one": "Stok {{weight}} ({{count}} Lot)",
     "inStock_other": "Stok {{weight}} ({{count}} Lot)",
     "typeCode": "Tidak ada kamera? Ketik kode serah terima"
+  },
+  "cash": {
+    "title": "Pembayaran tunai",
+    "subtitle": "Catat uang tunai yang dibayarkan ke nasabah dan lihat sisa yang belum dibayar.",
+    "bankOnly": "Hanya akun Bank Sampah yang dapat mengelola pembayaran tunai.",
+    "noResidents": "Belum ada saldo nasabah",
+    "noResidentsDesc": "Nasabah dengan setoran terkonfirmasi akan muncul di sini.",
+    "remainingBalance": "Belum dibayar",
+    "earned": "Hasil setoran",
+    "paid": "Dibayar tunai",
+    "stillOwed": "Masih belum dibayar",
+    "recordPayment": "Catat pembayaran tunai",
+    "paymentAmount": "Jumlah dibayar (Rp)",
+    "maximumPayment": "Pembayaran maksimum: {{amount}}",
+    "noteOptional": "Catatan (opsional)",
+    "noteHint": "Contoh: referensi pembayaran",
+    "paymentHistory": "Riwayat pembayaran",
+    "noPayments": "Belum ada pembayaran tunai yang dicatat.",
+    "fullyPaid": "Lunas — tidak ada pembayaran tunai yang perlu dicatat.",
+    "cashPayment": "Pembayaran tunai",
+    "adjustment": "Koreksi",
+    "paymentSavedTitle": "Pembayaran tunai dicatat",
+    "paymentSavedDesc": "{{amount}} dicatat sebagai pembayaran."
   },
   "handovers": {
     "tab": "Transaksi",
